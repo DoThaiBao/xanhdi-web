@@ -1,0 +1,1013 @@
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap');
+
+:root {
+    --eco-dark: #063B2C;
+    --eco-primary: #00B86B;
+    --eco-primary-hover: #009E5B;
+    --eco-mint: #E6F9F0;
+    --eco-bg: #F6F9F7;
+    --surface: #FFFFFF;
+    --text-main: #0F1F1A;
+    --text-muted: #556B63;
+    --border-soft: #DCE8E2;
+    --radius-lg: 20px;
+    --radius-md: 12px;
+}
+
+body {
+    font-family: 'Be Vietnam Pro', sans-serif;
+    background-color: var(--eco-bg);
+    color: var(--text-main);
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Navbar tối giản, mờ nhẹ khi cuộn */
+.eco-navbar {
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border-soft);
+    padding: 0.85rem 0;
+}
+
+.brand-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 700;
+    font-size: 1.35rem;
+    color: var(--eco-dark);
+    letter-spacing: -0.5px;
+    text-decoration: none;
+}
+
+.brand-dot {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: var(--eco-primary);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 1.1rem;
+}
+
+.nav-link-eco {
+    color: var(--text-muted);
+    font-weight: 500;
+    font-size: 0.95rem;
+    padding: 0.5rem 1rem !important;
+    border-radius: 8px;
+    transition: all 0.2s ease;
+}
+
+.nav-link-eco:hover, .nav-link-eco.active {
+    color: var(--eco-dark);
+    background-color: var(--eco-mint);
+}
+
+/* Nút bấm chuẩn thương hiệu */
+.btn-eco {
+    background-color: var(--eco-primary);
+    color: #fff;
+    border: none;
+    font-weight: 600;
+    padding: 0.65rem 1.35rem;
+    border-radius: var(--radius-md);
+    transition: all 0.2s ease;
+}
+
+.btn-eco:hover {
+    background-color: var(--eco-primary-hover);
+    color: #fff;
+    transform: translateY(-1px);
+}
+
+.btn-eco-outline {
+    background-color: transparent;
+    color: var(--eco-dark);
+    border: 1.5px solid var(--border-soft);
+    font-weight: 600;
+    padding: 0.6rem 1.25rem;
+    border-radius: var(--radius-md);
+    transition: all 0.2s ease;
+}
+
+.btn-eco-outline:hover {
+    border-color: var(--eco-primary);
+    color: var(--eco-primary);
+    background-color: var(--eco-mint);
+}
+
+/* Hero bất đối xứng */
+.hero-wrapper {
+    padding: 3rem 0 2rem;
+}
+
+.eco-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    background-color: var(--eco-mint);
+    color: var(--eco-dark);
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 0.4rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid #C2F0DC;
+}
+
+.hero-title {
+    font-size: clamp(2.1rem, 4vw, 3.2rem);
+    font-weight: 700;
+    line-height: 1.18;
+    letter-spacing: -1px;
+    color: var(--eco-dark);
+}
+
+.hero-title span {
+    color: var(--eco-primary);
+}
+
+.hero-visual {
+    position: relative;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    background: var(--eco-dark);
+    min-height: 360px;
+}
+
+.hero-visual img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.92;
+}
+
+.hero-floating-stat {
+    position: absolute;
+    bottom: 18px;
+    left: 18px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    padding: 0.85rem 1.15rem;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    box-shadow: 0 12px 28px rgba(6, 59, 44, 0.14);
+}
+
+/* Thanh Đặt & Thuê xe tinh gọn */
+.booking-dock {
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    box-shadow: 0 16px 40px rgba(6, 59, 44, 0.06);
+}
+
+.mode-switcher {
+    display: inline-flex;
+    background: var(--eco-bg);
+    padding: 5px;
+    border-radius: 14px;
+    border: 1px solid var(--border-soft);
+}
+
+.mode-switcher .nav-link {
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 0.92rem;
+    border-radius: 10px;
+    padding: 0.55rem 1.25rem;
+    transition: all 0.2s ease;
+}
+
+.mode-switcher .nav-link.active {
+    background: var(--eco-dark);
+    color: #fff;
+}
+
+.eco-input-group label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--text-muted);
+    margin-bottom: 0.35rem;
+}
+
+.eco-input-group .form-control,
+.eco-input-group .form-select {
+    border: 1.5px solid var(--border-soft);
+    border-radius: 10px;
+    padding: 0.65rem 0.9rem;
+    font-size: 0.93rem;
+    color: var(--text-main);
+    background-color: #FCFDFC;
+}
+
+.eco-input-group .form-control:focus,
+.eco-input-group .form-select:focus {
+    border-color: var(--eco-primary);
+    box-shadow: 0 0 0 3px rgba(0, 184, 107, 0.14);
+}
+
+/* Thẻ Xe phong cách Editorial */
+.vehicle-card {
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 16px;
+    overflow: hidden;
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.vehicle-card:hover {
+    transform: translateY(-4px);
+    border-color: var(--eco-primary);
+    box-shadow: 0 14px 30px rgba(6, 59, 44, 0.08);
+}
+
+.vehicle-thumb {
+    position: relative;
+    height: 195px;
+    overflow: hidden;
+    background: #EAF2EE;
+}
+
+.vehicle-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.35s ease;
+}
+
+.vehicle-card:hover .vehicle-thumb img {
+    transform: scale(1.04);
+}
+
+.badge-ev {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    background: rgba(6, 59, 44, 0.88);
+    color: #5CF2A9;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.3rem 0.65rem;
+    border-radius: 8px;
+    backdrop-filter: blur(4px);
+}
+
+.spec-chip {
+    background: var(--eco-bg);
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    font-weight: 500;
+    padding: 0.25rem 0.6rem;
+    border-radius: 6px;
+}
+
+.price-tag {
+    color: var(--eco-dark);
+    font-weight: 700;
+    font-size: 1.1rem;
+}
+
+/* Khối dịch vụ đôi */
+.service-tile {
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-lg);
+    padding: 2rem;
+    height: 100%;
+}
+
+.service-tile.dark-tile {
+    background: var(--eco-dark);
+    color: #fff;
+    border-color: var(--eco-dark);
+}
+/* =========================================
+   RESPONSIVE CHO MOBILE & TABLET
+   ========================================= */
+html, body {
+    overflow-x: clip;
+}
+
+/* Màn hình Tablet & Laptop nhỏ (<= 991px) */
+@media (max-width: 991.98px) {
+    .hero-wrapper {
+        padding: 1.75rem 0 1.5rem;
+    }
+    .hero-visual {
+        min-height: 260px;
+    }
+    .eco-navbar .navbar-collapse {
+        margin-top: 0.75rem;
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--border-soft);
+    }
+}
+
+/* Màn hình Điện thoại (<= 575px) */
+@media (max-width: 575.98px) {
+    .hero-visual {
+        min-height: 220px;
+    }
+    .hero-floating-stat {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        padding: 0.65rem 0.85rem;
+    }
+    .booking-dock {
+        padding: 1rem;
+        border-radius: 16px;
+    }
+
+    /* 2 tab Thuê tự lái / Có tài xế chia đều 50-50 dễ bấm */
+    .mode-switcher {
+        display: flex;
+        width: 100%;
+    }
+    .mode-switcher .nav-item {
+        flex: 1;
+    }
+    .mode-switcher .nav-link {
+        width: 100%;
+        text-align: center;
+        font-size: 0.84rem;
+        padding: 0.55rem 0.5rem;
+    }
+
+    /* Ô nhập liệu đủ cao để chạm thoải mái trên cảm ứng */
+    .eco-input-group .form-control,
+    .eco-input-group .form-select {
+        min-height: 44px;
+    }
+
+    .service-tile {
+        padding: 1.35rem;
+    }
+}
+
+/* Modal Xem nhanh gọn hơn trên màn hình nhỏ (<= 767px) */
+@media (max-width: 767.98px) {
+    #carPreviewModal #pvImg {
+        min-height: 190px !important;
+        max-height: 210px;
+    }
+    #carPreviewModal .p-4 {
+        padding: 1.15rem !important;
+    }
+}
+/* =========================================
+   MỤC ĐÁNH GIÁ KHÁCH HÀNG
+   ========================================= */
+.review-card {
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 14px;
+    padding: 1rem 1.1rem;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.review-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 22px rgba(6, 59, 44, 0.06);
+}
+
+.review-text {
+    font-size: 0.84rem;
+    line-height: 1.55;
+    color: var(--text-muted);
+}
+
+.review-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--eco-mint);
+    color: var(--eco-dark);
+    font-weight: 700;
+    font-size: 0.82rem;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+/* =========================================
+   WIDGET CHAT AI & HỖ TRỢ NHÂN VIÊN
+   ========================================= */
+.xanhdi-chat-wrapper {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 1050;
+}
+
+.chat-fab {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    border: none;
+    background: var(--eco-primary);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    position: relative;
+    box-shadow: 0 12px 28px rgba(0, 184, 107, 0.35);
+    cursor: pointer;
+    transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.chat-fab:hover {
+    background: var(--eco-primary-hover);
+    transform: translateY(-2px);
+}
+
+.chat-fab-badge {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    background: var(--eco-dark);
+    color: #5CF2A9;
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 999px;
+    border: 2px solid #fff;
+}
+
+.chat-box {
+    position: fixed;
+    right: 22px;
+    bottom: 92px;
+    width: 360px;
+    max-height: 520px;
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 18px;
+    box-shadow: 0 20px 50px rgba(6, 59, 44, 0.18);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.chat-header {
+    background: var(--eco-dark);
+    padding: 0.85rem 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.chat-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: rgba(92, 242, 169, 0.16);
+    color: #5CF2A9;
+    display: grid;
+    place-items: center;
+    font-size: 1.15rem;
+}
+
+.online-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #5CF2A9;
+    display: inline-block;
+}
+
+.chat-messages {
+    padding: 1rem;
+    overflow-y: auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    background: var(--eco-bg);
+    min-height: 220px;
+}
+
+.chat-msg {
+    display: flex;
+}
+
+.chat-msg.user {
+    justify-content: flex-end;
+}
+
+.chat-bubble {
+    max-width: 84%;
+    padding: 0.65rem 0.85rem;
+    border-radius: 14px;
+    font-size: 0.84rem;
+    line-height: 1.5;
+}
+
+.chat-msg.bot .chat-bubble {
+    background: #fff;
+    color: var(--text-main);
+    border: 1px solid var(--border-soft);
+    border-bottom-left-radius: 4px;
+}
+
+.chat-msg.user .chat-bubble {
+    background: var(--eco-primary);
+    color: #fff;
+    border-bottom-right-radius: 4px;
+}
+
+.chat-system-note {
+    text-align: center;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    padding: 0.25rem 0.5rem;
+}
+
+.chat-quick-replies {
+    padding: 0.6rem 0.75rem;
+    background: #fff;
+    border-top: 1px solid var(--border-soft);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.quick-chip {
+    border: 1px solid var(--border-soft);
+    background: var(--eco-bg);
+    color: var(--eco-dark);
+    font-size: 0.74rem;
+    font-weight: 500;
+    padding: 0.3rem 0.65rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.quick-chip:hover {
+    border-color: var(--eco-primary);
+    background: var(--eco-mint);
+}
+
+.quick-chip.chip-agent {
+    background: var(--eco-mint);
+    border-color: var(--eco-primary);
+    font-weight: 600;
+}
+
+.chat-input-area {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.55rem 0.7rem;
+    background: #fff;
+    border-top: 1px solid var(--border-soft);
+}
+
+@media (max-width: 575.98px) {
+    .xanhdi-chat-wrapper {
+        right: 14px;
+        bottom: 14px;
+    }
+    .chat-box {
+        right: 12px;
+        left: 12px;
+        bottom: 82px;
+        width: auto;
+        max-height: 72vh;
+    }
+}
+/* =========================================
+   FORM ĐĂNG KÝ 3 VAI TRÒ & SMS OTP DEMO
+   ========================================= */
+.auth-shell {
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: 0 18px 42px rgba(6, 59, 44, 0.08);
+}
+
+.auth-aside {
+    background: var(--eco-dark);
+    color: #fff;
+    padding: 2.25rem;
+}
+
+.role-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    background: var(--eco-bg);
+    padding: 6px;
+    border-radius: 14px;
+    border: 1px solid var(--border-soft);
+}
+
+.role-tab {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 0.84rem;
+    padding: 0.65rem 0.5rem;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.role-tab i {
+    font-size: 1.15rem;
+}
+
+.role-tab.active {
+    background: var(--eco-dark);
+    color: #fff;
+    box-shadow: 0 6px 14px rgba(6, 59, 44, 0.16);
+}
+
+.letter-spacing-otp {
+    letter-spacing: 0.35em;
+    font-size: 1.05rem;
+}
+
+.demo-sms-toast {
+    position: fixed;
+    top: 84px;
+    right: 22px;
+    width: 290px;
+    background: #fff;
+    border: 1.5px solid var(--eco-primary);
+    border-radius: 14px;
+    padding: 0.9rem 1rem;
+    box-shadow: 0 16px 36px rgba(6, 59, 44, 0.18);
+    z-index: 1080;
+}
+
+@media (max-width: 575.98px) {
+    .auth-aside {
+        padding: 1.5rem;
+    }
+    .demo-sms-toast {
+        left: 12px;
+        right: 12px;
+        width: auto;
+    }
+}
+.auth-card-clean {
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 18px 42px rgba(6, 59, 44, 0.08);
+}
+
+.otp-icon-circle {
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+    background: var(--eco-mint);
+    color: var(--eco-primary);
+    display: grid;
+    place-items: center;
+}
+
+.otp-big-input {
+    font-size: 1.5rem !important;
+    letter-spacing: 0.45em;
+    height: 56px;
+}
+/* =========================================
+   TRANG CHÍNH SÁCH & PHÁP LÝ XANHDI
+   ========================================= */
+.policy-hero {
+    background: linear-gradient(135deg, #FFFFFF 0%, var(--eco-mint) 100%);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-lg);
+}
+
+.policy-sidebar {
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 16px;
+    padding: 0.9rem;
+}
+
+.policy-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0.6rem 0.8rem;
+    border-radius: 10px;
+    font-size: 0.86rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    text-decoration: none;
+    transition: all 0.18s ease;
+}
+
+.policy-nav-link:hover {
+    background: var(--eco-bg);
+    color: var(--eco-dark);
+}
+
+.policy-nav-link.active {
+    background: var(--eco-dark);
+    color: #fff;
+    font-weight: 600;
+}
+
+.policy-card {
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 18px;
+    padding: 1.6rem;
+    scroll-margin-top: 90px;
+}
+
+.ev-promo-card {
+    border: 1.5px solid #9EE8C6;
+    box-shadow: 0 12px 30px rgba(0, 184, 107, 0.07);
+}
+
+.policy-card-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 1.15rem;
+    padding-bottom: 0.9rem;
+    border-bottom: 1px solid var(--border-soft);
+}
+
+.policy-step {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--eco-mint);
+    color: var(--eco-dark);
+    font-weight: 700;
+    font-size: 0.9rem;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.legal-chip {
+    background: var(--eco-bg);
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    padding: 0.65rem 0.85rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+    height: 100%;
+}
+
+.legal-chip strong {
+    color: var(--eco-dark);
+}
+
+.sub-box {
+    background: #FAFCFB;
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    padding: 1rem 1.1rem;
+}
+
+.ev-box {
+    background: linear-gradient(180deg, #F1FCF6 0%, #FFFFFF 100%);
+    border: 1px solid #C2F0DC;
+    border-radius: 14px;
+    padding: 1.1rem;
+}
+
+.policy-list {
+    padding-left: 1.15rem;
+    font-size: 0.86rem;
+    line-height: 1.65;
+    color: var(--text-muted);
+    display: grid;
+    gap: 0.5rem;
+}
+
+.policy-list strong {
+    color: var(--text-main);
+}
+
+.policy-table thead th {
+    background: var(--eco-dark);
+    color: #fff;
+    font-weight: 600;
+    border-color: var(--eco-dark);
+}
+
+@media (max-width: 991.98px) {
+    .policy-sidebar {
+        position: static !important;
+    }
+    .policy-card {
+        padding: 1.2rem;
+    }
+}
+
+@media print {
+    .eco-navbar, footer, .xanhdi-chat-wrapper, .d-print-none {
+        display: none !important;
+    }
+    .policy-card {
+        break-inside: avoid;
+        border: 1px solid #ccc;
+    }
+
+    /* =========================================
+   DASHBOARD CHỦ XE & TÀI XẾ
+   ========================================= */
+.dash-hero {
+    background: linear-gradient(135deg, #FFFFFF 0%, var(--eco-mint) 100%);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-lg);
+}
+
+.dash-pending-banner {
+    background: #FFFBEB;
+    border: 1px solid #FDE68A;
+    border-radius: 16px;
+}
+
+.dash-kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 16px;
+    padding: 1.1rem 1.2rem;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 100%;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.dash-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(6, 59, 44, 0.06);
+}
+
+.dash-kpi-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-size: 1.3rem;
+    flex-shrink: 0;
+}
+
+.bg-eco-soft { background: var(--eco-mint); }
+.bg-warn-soft { background: #FEF3C7; }
+.bg-danger-soft { background: #FEE2E2; }
+
+.dash-kpi-label {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.dash-kpi-value {
+    font-size: 1.18rem;
+    font-weight: 700;
+    color: var(--eco-dark);
+    line-height: 1.25;
+}
+
+.dash-panel {
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 18px;
+    padding: 1.35rem;
+}
+
+.dash-panel-head {
+    padding-bottom: 0.85rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--border-soft);
+    color: var(--eco-dark);
+}
+
+.dash-info-list {
+    display: grid;
+    gap: 0.65rem;
+    font-size: 0.86rem;
+}
+
+.dash-info-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 0.55rem;
+    border-bottom: 1px dashed var(--border-soft);
+}
+
+.dash-info-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.dash-info-row span {
+    color: var(--text-muted);
+}
+
+.dash-order-card {
+    background: #FCFDFC;
+    border: 1px solid var(--border-soft);
+    border-radius: 14px;
+    padding: 1.15rem;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dash-order-card:hover {
+    border-color: var(--eco-primary);
+    box-shadow: 0 10px 24px rgba(6, 59, 44, 0.06);
+}
+
+.dash-money-box {
+    background: #FFFFFF;
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    padding: 0.55rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.dash-money-box span {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+}
+
+.dash-money-box.highlight {
+    background: var(--eco-mint);
+    border-color: #C2F0DC;
+}
+
+.dash-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+}
+
+.status-approved { background: #DCFCE7; color: #166534; }
+.status-pending { background: #FEF3C7; color: #92400E; }
+.status-rejected { background: #FEE2E2; color: #991B1B; }
+
+.dash-empty-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    background: var(--eco-bg);
+    color: var(--text-muted);
+    display: grid;
+    place-items: center;
+}
+
+@media (max-width: 575.98px) {
+    .dash-kpi-card {
+        padding: 0.85rem;
+        gap: 10px;
+    }
+    .dash-kpi-icon {
+        width: 38px;
+        height: 38px;
+        font-size: 1.1rem;
+    }
+    .dash-kpi-value {
+        font-size: 1rem;
+    }
+    .dash-panel {
+        padding: 1rem;
+    }
+}
+/* Nút Ví hiển thị số dư trực tiếp trên thanh menu */
+.wallet-nav-pill {
+    background: var(--eco-mint);
+    border: 1px solid #C2F0DC;
+    border-radius: 999px;
+    padding: 0.42rem 0.85rem;
+    font-size: 0.84rem;
+    white-space: nowrap;
+    transition: all 0.18s ease;
+}
+
+.wallet-nav-pill:hover {
+    background: #DCFCE7;
+    border-color: var(--eco-primary);
+    transform: translateY(-1px);
+}
