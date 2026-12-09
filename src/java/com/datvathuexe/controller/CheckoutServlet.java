@@ -4,6 +4,7 @@ import com.datvathuexe.model.Car;
 import com.datvathuexe.model.Invoice;
 import com.datvathuexe.model.RentalOrder;
 import com.datvathuexe.model.User;
+import com.datvathuexe.model.Voucher;
 import com.datvathuexe.util.CarStore;
 import com.datvathuexe.util.NotificationStore;
 import com.datvathuexe.util.RentalStore;
@@ -17,6 +18,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 @WebServlet(name = "CheckoutServlet", urlPatterns = {"/rental/checkout"})
@@ -25,34 +28,61 @@ public class CheckoutServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        String ctx = request.getContextPath();
         HttpSession session = request.getSession(false);
         User user = (session != null) ? (User) session.getAttribute("currentUser") : null;
         if (user == null) {
-            response.sendRedirect(request.getContextPath() + "/login");
+            response.sendRedirect(ctx + "/login");
             return;
         }
 
         @SuppressWarnings("unchecked")
         Map<String, Object> draft = (Map<String, Object>) session.getAttribute("PENDING_CHECKOUT");
-        if (draft == null) {
-            response.sendRedirect(request.getContextPath() + "/cars");
+        if (draft == null || draft.get("carId") == null) {
+            response.sendRedirect(ctx + "/cars");
             return;
         }
 
         Car car = CarStore.findById((Integer) draft.get("carId"));
+        if (car == null) {
+            session.removeAttribute("PENDING_CHECKOUT");
+            response.sendRedirect(ctx + "/cars");
+            return;
+        }
+
         LocalDateTime start = (LocalDateTime) draft.get("start");
         LocalDateTime end = (LocalDateTime) draft.get("end");
-        boolean includeInsurance = (Boolean) draft.get("includeInsurance");
-        boolean homeDelivery = "HOME_DELIVERY".equals(draft.get("deliveryMode"));
-        int kmEstimate = (Integer) draft.get("kmEstimate");
+        if (start == null || end == null) {
+            response.sendRedirect(ctx + "/car/detail?id=" + car.getId());
+            return;
+        }
 
-        RentalStore.PriceBreakdown pb = RentalStore.calculatePrice(car, start, end, includeInsurance, homeDelivery, kmEstimate);
+        boolean includeInsurance = Boolean.TRUE.equals(draft.get("includeInsurance"));
+        boolean homeDelivery = "HOME_DELIVERY".equals(draft.get("deliveryMode"));
+        int kmEstimate = (draft.get("kmEstimate") instanceof Number)
+                ? ((Number) draft.get("kmEstimate")).intValue() : 0;
+
+        RentalStore.PriceBreakdown pb = RentalStore.calculatePrice(
+                car, start, end, includeInsurance, homeDelivery, kmEstimate);
 
         request.setAttribute("car", car);
         request.setAttribute("draft", draft);
         request.setAttribute("pb", pb);
+
+        request.setAttribute("pbDays", pb.days);
+        request.setAttribute("pbBaseAmount", pb.baseAmount);
+        request.setAttribute("pbDiscountAmount", pb.discountAmount);
+        request.setAttribute("pbInsuranceAmount", pb.insuranceAmount);
+        request.setAttribute("pbDeliveryFee", pb.deliveryFee);
+        request.setAttribute("pbTotalAmount", pb.totalAmount);
+        // SỬA: PriceBreakdown không có field platformFee — dùng ownerNetAmount hoặc bỏ dòng này
+        request.setAttribute("pbOwnerNetAmount", pb.ownerNetAmount);
+
         request.setAttribute("walletBalance", WalletStore.getAvailableBalance(user.getId()));
-        request.setAttribute("vouchers", VoucherStore.getAll());
+
+        List<Voucher> vouchers = VoucherStore.getAll();
+        request.setAttribute("vouchers", vouchers != null ? vouchers : Collections.emptyList());
+
         request.getRequestDispatcher("/WEB-INF/views/public/checkout.jsp").forward(request, response);
     }
 
@@ -70,22 +100,38 @@ public class CheckoutServlet extends HttpServlet {
 
         @SuppressWarnings("unchecked")
         Map<String, Object> draft = (Map<String, Object>) session.getAttribute("PENDING_CHECKOUT");
-        if (draft == null) {
+        if (draft == null || draft.get("carId") == null) {
             response.sendRedirect(ctx + "/customer/rentals");
             return;
         }
 
-        String channel = "BANK".equals(request.getParameter("paymentChannel")) ? "BANK" : "WALLET";
-        String voucherCode = request.getParameter("voucherCode") == null ? "" : request.getParameter("voucherCode").trim().toUpperCase();
-
         Car car = CarStore.findById((Integer) draft.get("carId"));
+        if (car == null) {
+            session.removeAttribute("PENDING_CHECKOUT");
+            response.sendRedirect(ctx + "/cars");
+            return;
+        }
+
+        String channel = "BANK".equals(request.getParameter("paymentChannel")) ? "BANK" : "WALLET";
+        String voucherCode = request.getParameter("voucherCode") == null
+                ? "" : request.getParameter("voucherCode").trim().toUpperCase();
+
         LocalDateTime start = (LocalDateTime) draft.get("start");
         LocalDateTime end = (LocalDateTime) draft.get("end");
-        String paymentPlan = (String) draft.get("paymentPlan");
+        if (start == null || end == null) {
+            session.removeAttribute("PENDING_CHECKOUT");
+            response.sendRedirect(ctx + "/car/detail?id=" + car.getId());
+            return;
+        }
+
+        String paymentPlan = normalizePaymentPlan((String) draft.get("paymentPlan"));
         String deliveryMode = (String) draft.get("deliveryMode");
-        String deliveryAddress = (String) draft.get("deliveryAddress");
-        boolean includeInsurance = (Boolean) draft.get("includeInsurance");
-        int kmEstimate = (Integer) draft.get("kmEstimate");
+        if (deliveryMode == null) deliveryMode = "SELF_PICKUP";
+        String deliveryAddress = draft.get("deliveryAddress") != null
+                ? String.valueOf(draft.get("deliveryAddress")) : "";
+        boolean includeInsurance = Boolean.TRUE.equals(draft.get("includeInsurance"));
+        int kmEstimate = (draft.get("kmEstimate") instanceof Number)
+                ? ((Number) draft.get("kmEstimate")).intValue() : 0;
 
         // Kiểm tra trùng lịch lại lần cuối trước khi trừ tiền
         if (RentalStore.hasScheduleConflict(car.getId(), start, end)) {
@@ -105,17 +151,22 @@ public class CheckoutServlet extends HttpServlet {
             return;
         }
 
-        long finalTotal = Math.max(0L, pb.totalAmount - vr.discountAmount);
+        long grossBeforeVoucher = Math.max(0L,
+                pb.baseAmount - pb.discountAmount + pb.insuranceAmount + pb.deliveryFee);
+        long maxPromo = Math.max(0L, Math.round(pb.baseAmount * 0.50) - pb.discountAmount);
+        long safeVoucher = Math.max(0L, Math.min(vr.discountAmount, Math.min(maxPromo, grossBeforeVoucher)));
+        long finalTotal = Math.max(0L, grossBeforeVoucher - safeVoucher);
         long payNow = "FULL".equals(paymentPlan) ? finalTotal : Math.round(finalTotal * 0.30);
 
-        // Nếu thanh toán bằng Ví XanhDi -> Kiểm tra và trừ số dư nguyên tử
-        if ("WALLET".equals(channel)) {
-            boolean paidOk = WalletStore.payFromWallet(user.getId(), payNow, "NEW_ORDER",
+        // Trừ tiền ví (nếu chọn WALLET) — chỉ trừ khi payNow > 0
+        boolean walletPaid = false;
+        if ("WALLET".equals(channel) && payNow > 0) {
+            walletPaid = WalletStore.payFromWallet(user.getId(), payNow, "NEW_ORDER",
                     "Thanh toán " + ("FULL".equals(paymentPlan) ? "100%" : "cọc 30%") + " thuê " + car.getName());
-            if (!paidOk) {
+            if (!walletPaid) {
                 request.setAttribute("checkoutError", "Số dư Ví XanhDi không đủ ("
                         + String.format("%,d", WalletStore.getAvailableBalance(user.getId()))
-                        + "đ). Vui lòng nạp thêm hoặc chọn Ngân hàng / VietQR.");
+                        + "đ). Vui lòng nạp thêm hoặc chọn Ngân hàng / Mã QR Demo.");
                 doGet(request, response);
                 return;
             }
@@ -124,22 +175,41 @@ public class CheckoutServlet extends HttpServlet {
         // Xóa draft trước khi tạo đơn để chống bấm đúp thanh toán 2 lần
         session.removeAttribute("PENDING_CHECKOUT");
 
-        // ĐÃ SỬA: thêm 2 tham số cuối voucherCode và channel
-        RentalOrder order = RentalStore.createOrder(
-                user, car, start, end, paymentPlan, channel,
-                vr.discountAmount > 0 ? voucherCode : null, vr.discountAmount,
-                deliveryMode, deliveryAddress, includeInsurance, kmEstimate,
-                vr.discountAmount > 0 ? voucherCode : null, channel);
+        RentalOrder order = null;
+        try {
+            // ĐÃ SỬA: truyền đúng thứ tự tham số theo signature mới
+            order = RentalStore.createOrder(user, car, start, end,
+                    paymentPlan, deliveryMode, deliveryAddress, null, null,
+                    safeVoucher > 0 ? voucherCode : null, channel, safeVoucher);
+        } catch (Exception e) {
+            System.err.println("[CheckoutServlet] createOrder failed: " + e.getMessage());
+        }
 
-        Invoice latestInv = order.getInvoices().get(order.getInvoices().size() - 1);
+        if (order == null) {
+            if (walletPaid) {
+                WalletStore.refundToWallet(user.getId(), payNow, "ROLLBACK_CHECKOUT",
+                        "Hoàn tiền do tạo đơn thất bại");
+            }
+            request.setAttribute("checkoutError", "Không thể tạo đơn thuê. Vui lòng thử lại sau ít phút.");
+            session.setAttribute("PENDING_CHECKOUT", draft);
+            doGet(request, response);
+            return;
+        }
+
+        Invoice latestInv = (order.getInvoices() != null && !order.getInvoices().isEmpty())
+                ? order.getInvoices().get(order.getInvoices().size() - 1)
+                : null;
+        String invoiceUrl = (latestInv != null)
+                ? ("/invoice?code=" + latestInv.getInvoiceCode())
+                : "/customer/rentals";
 
         NotificationStore.push(
                 user.getId(),
                 "Thanh toán & Đặt xe thành công #" + order.getOrderCode(),
                 "Đã thanh toán " + String.format("%,d", payNow) + "đ qua "
-                        + ("WALLET".equals(channel) ? "Ví XanhDi" : "Ngân hàng/VietQR")
-                        + ". Mã hóa đơn: " + latestInv.getInvoiceCode(),
-                "/invoice?code=" + latestInv.getInvoiceCode()
+                        + ("WALLET".equals(channel) ? "Ví XanhDi" : "Ngân hàng / Mã QR Demo")
+                        + (latestInv != null ? ". Mã hóa đơn: " + latestInv.getInvoiceCode() : ""),
+                invoiceUrl
         );
 
         NotificationStore.push(
@@ -151,6 +221,13 @@ public class CheckoutServlet extends HttpServlet {
                 "/owner/dashboard"
         );
 
-        response.sendRedirect(ctx + "/invoice?code=" + latestInv.getInvoiceCode() + "&created=1");
+        response.sendRedirect(ctx + invoiceUrl + (latestInv != null ? "&created=1" : ""));
+    }
+
+    private String normalizePaymentPlan(String paymentPlan) {
+        if ("FULL".equals(paymentPlan) || "DEPOSIT".equals(paymentPlan) || "AT_PICKUP".equals(paymentPlan)) {
+            return paymentPlan;
+        }
+        return "DEPOSIT";
     }
 }

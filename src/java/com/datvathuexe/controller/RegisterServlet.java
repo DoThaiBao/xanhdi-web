@@ -1,6 +1,7 @@
 package com.datvathuexe.controller;
 
 import com.datvathuexe.model.User;
+import com.datvathuexe.util.DBConnection;
 import com.datvathuexe.util.UserStore;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -28,8 +29,8 @@ public class RegisterServlet extends HttpServlet {
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
     private static final Pattern CCCD_PATTERN  = Pattern.compile("^[0-9]{12}$");
 
-    private static final long OTP_TTL_MS      = 120_000L; // Mã hiệu lực 2 phút
-    private static final long OTP_COOLDOWN_MS = 60_000L;  // Chờ 60s mới được gửi lại
+    private static final long OTP_TTL_MS      = 120_000L;
+    private static final long OTP_COOLDOWN_MS = 60_000L;
     private static final int  OTP_MAX_TRIES   = 5;
 
     @Override
@@ -40,7 +41,6 @@ public class RegisterServlet extends HttpServlet {
 
         switch (path) {
             case "/register":
-                // Tự chuyển hướng nếu link cũ gọi ?role=DRIVER hoặc ?role=OWNER
                 String roleParam = request.getParameter("role");
                 if ("DRIVER".equalsIgnoreCase(roleParam)) {
                     response.sendRedirect(ctx + "/register/driver");
@@ -50,14 +50,17 @@ public class RegisterServlet extends HttpServlet {
                     response.sendRedirect(ctx + "/register/owner");
                     return;
                 }
+                checkDbBeforeShow(request);
                 request.getRequestDispatcher("/WEB-INF/views/auth/register-customer.jsp").forward(request, response);
                 break;
 
             case "/register/driver":
+                checkDbBeforeShow(request);
                 request.getRequestDispatcher("/WEB-INF/views/auth/register-driver.jsp").forward(request, response);
                 break;
 
             case "/register/owner":
+                checkDbBeforeShow(request);
                 request.getRequestDispatcher("/WEB-INF/views/auth/register-owner.jsp").forward(request, response);
                 break;
 
@@ -99,7 +102,13 @@ public class RegisterServlet extends HttpServlet {
         }
     }
 
-    // BƯỚC 1: Validate form -> Lưu tạm hồ sơ vào Session -> Sinh OTP -> Chuyển sang trang OTP
+    private void checkDbBeforeShow(HttpServletRequest request) {
+        if (!DBConnection.isDatabaseReachable()) {
+            request.setAttribute("dbOffline", true);
+            request.setAttribute("error", DBConnection.DB_OFFLINE_MSG);
+        }
+    }
+
     private void handleRegisterForm(HttpServletRequest request, HttpServletResponse response,
                                     String role, String formJsp) throws ServletException, IOException {
         String fullName      = trim(request.getParameter("fullName"));
@@ -114,6 +123,14 @@ public class RegisterServlet extends HttpServlet {
         String licenseClass  = trim(request.getParameter("licenseClass"));
         String operatingArea = trim(request.getParameter("operatingArea"));
         String vehicleInfo   = trim(request.getParameter("vehicleInfo"));
+
+        // Kiểm tra kết nối CSDL trước tiên
+        if (!DBConnection.isDatabaseReachable()) {
+            request.setAttribute("dbOffline", true);
+            forwardRegisterError(request, response, formJsp, DBConnection.DB_OFFLINE_MSG,
+                    fullName, phone, email, idNumber, licenseNumber, licenseClass, operatingArea, vehicleInfo);
+            return;
+        }
 
         String error = null;
         if (fullName.length() < 2) {
@@ -132,7 +149,6 @@ public class RegisterServlet extends HttpServlet {
             error = "Bạn cần đồng ý với điều khoản dịch vụ của XanhDi.";
         }
 
-        // Kiểm tra riêng cho Tài xế và Chủ xe
         if (error == null && ("DRIVER".equals(role) || "OWNER".equals(role))) {
             if (!CCCD_PATTERN.matcher(idNumber).matches()) {
                 error = "Số CCCD gắn chip phải gồm đúng 12 chữ số.";
@@ -154,20 +170,11 @@ public class RegisterServlet extends HttpServlet {
         }
 
         if (error != null) {
-            request.setAttribute("error", error);
-            request.setAttribute("fFullName", fullName);
-            request.setAttribute("fPhone", phone);
-            request.setAttribute("fEmail", email);
-            request.setAttribute("fIdNumber", idNumber);
-            request.setAttribute("fLicenseNumber", licenseNumber);
-            request.setAttribute("fLicenseClass", licenseClass);
-            request.setAttribute("fOperatingArea", operatingArea);
-            request.setAttribute("fVehicleInfo", vehicleInfo);
-            request.getRequestDispatcher(formJsp).forward(request, response);
+            forwardRegisterError(request, response, formJsp, error,
+                    fullName, phone, email, idNumber, licenseNumber, licenseClass, operatingArea, vehicleInfo);
             return;
         }
 
-        // Tạo đối tượng User tạm (chưa lưu vào UserStore cho tới khi qua bước OTP)
         User pendingUser = new User();
         pendingUser.setFullName(fullName);
         pendingUser.setPhone(phone);
@@ -194,11 +201,9 @@ public class RegisterServlet extends HttpServlet {
         session.setAttribute("PENDING_REG_USER", pendingUser);
         issueNewOtp(session);
 
-        // Chuyển hẳn sang trang nhập OTP (PRG pattern)
         response.sendRedirect(request.getContextPath() + "/register/verify-otp");
     }
 
-    // HIỂN THỊ TRANG NHẬP OTP
     private void showVerifyOtpPage(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         HttpSession session = request.getSession(false);
@@ -209,11 +214,11 @@ public class RegisterServlet extends HttpServlet {
             return;
         }
 
+        checkDbBeforeShow(request);
         prepareOtpViewAttributes(request, session, pendingUser);
         request.getRequestDispatcher("/WEB-INF/views/auth/verify-otp.jsp").forward(request, response);
     }
 
-    // BƯỚC 2: Xác thực OTP -> Lưu chính thức tài khoản -> Đăng nhập & Chuyển đúng trang
     private void handleVerifyOtpSubmit(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         HttpSession session = request.getSession(false);
@@ -221,6 +226,14 @@ public class RegisterServlet extends HttpServlet {
 
         if (pendingUser == null) {
             response.sendRedirect(request.getContextPath() + "/register");
+            return;
+        }
+
+        if (!DBConnection.isDatabaseReachable()) {
+            request.setAttribute("dbOffline", true);
+            request.setAttribute("error", DBConnection.DB_OFFLINE_MSG);
+            prepareOtpViewAttributes(request, session, pendingUser);
+            request.getRequestDispatcher("/WEB-INF/views/auth/verify-otp.jsp").forward(request, response);
             return;
         }
 
@@ -255,25 +268,36 @@ public class RegisterServlet extends HttpServlet {
             return;
         }
 
-        // Xác thực thành công -> Lưu tài khoản chính thức & đăng nhập luôn
         pendingUser.setPhoneVerified(true);
-        UserStore.save(pendingUser);
+        User saved = UserStore.save(pendingUser);
+        if (saved == null || saved.getId() <= 0) {
+            request.setAttribute("dbOffline", true);
+            request.setAttribute("error", DBConnection.DB_OFFLINE_MSG);
+            prepareOtpViewAttributes(request, session, pendingUser);
+            request.getRequestDispatcher("/WEB-INF/views/auth/verify-otp.jsp").forward(request, response);
+            return;
+        }
+
         clearPendingSession(session);
-        session.setAttribute("currentUser", pendingUser);
+        session.setAttribute("currentUser", saved);
 
         String ctx = request.getContextPath();
-        if ("DRIVER".equals(pendingUser.getRole())) {
+        if ("DRIVER".equals(saved.getRole())) {
             response.sendRedirect(ctx + "/driver/waiting-rides?welcome=1");
-        } else if ("OWNER".equals(pendingUser.getRole())) {
+        } else if ("OWNER".equals(saved.getRole())) {
             response.sendRedirect(ctx + "/owner/dashboard?welcome=1");
         } else {
             response.sendRedirect(ctx + "/home?registered=1");
         }
     }
 
-    // API GỬI LẠI MÃ OTP TRÊN TRANG VERIFY-OTP
     private void handleResendOtp(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setContentType("application/json;charset=UTF-8");
+        if (!DBConnection.isDatabaseReachable()) {
+            response.getWriter().write("{\"ok\":false,\"message\":\"" + DBConnection.DB_OFFLINE_MSG + "\"}");
+            return;
+        }
+
         HttpSession session = request.getSession(false);
         User pendingUser = (session != null) ? (User) session.getAttribute("PENDING_REG_USER") : null;
 
@@ -292,6 +316,24 @@ public class RegisterServlet extends HttpServlet {
 
         String newOtp = issueNewOtp(session);
         response.getWriter().write("{\"ok\":true,\"message\":\"Đã gửi lại mã OTP mới!\",\"demoOtp\":\"" + newOtp + "\"}");
+    }
+
+    private void forwardRegisterError(HttpServletRequest request, HttpServletResponse response,
+                                      String formJsp, String error,
+                                      String fullName, String phone, String email,
+                                      String idNumber, String licenseNumber, String licenseClass,
+                                      String operatingArea, String vehicleInfo)
+            throws ServletException, IOException {
+        request.setAttribute("error", error);
+        request.setAttribute("fFullName", fullName);
+        request.setAttribute("fPhone", phone);
+        request.setAttribute("fEmail", email);
+        request.setAttribute("fIdNumber", idNumber);
+        request.setAttribute("fLicenseNumber", licenseNumber);
+        request.setAttribute("fLicenseClass", licenseClass);
+        request.setAttribute("fOperatingArea", operatingArea);
+        request.setAttribute("fVehicleInfo", vehicleInfo);
+        request.getRequestDispatcher(formJsp).forward(request, response);
     }
 
     private String issueNewOtp(HttpSession session) {

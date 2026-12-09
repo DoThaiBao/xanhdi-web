@@ -1,6 +1,7 @@
 package com.datvathuexe.controller;
 
 import com.datvathuexe.model.User;
+import com.datvathuexe.util.DBConnection;
 import com.datvathuexe.util.UserStore;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -33,6 +34,7 @@ public class StaffLoginServlet extends HttpServlet {
                     return;
                 }
             }
+            checkDbBeforeShow(request);
             request.getRequestDispatcher("/WEB-INF/views/auth/admin-login.jsp").forward(request, response);
             return;
         }
@@ -42,6 +44,7 @@ public class StaffLoginServlet extends HttpServlet {
                 response.sendRedirect(ctx + "/support/desk");
                 return;
             }
+            checkDbBeforeShow(request);
             request.getRequestDispatcher("/WEB-INF/views/auth/support-login.jsp").forward(request, response);
         }
     }
@@ -61,6 +64,12 @@ public class StaffLoginServlet extends HttpServlet {
             String adminType = trim(request.getParameter("adminType"));
             if (!"OPERATOR".equals(adminType) && !"ADMIN".equals(adminType)) {
                 adminType = "OPERATOR";
+            }
+
+            if (!DBConnection.isDatabaseReachable()) {
+                request.setAttribute("dbOffline", true);
+                forwardAdminError(request, response, adminType, staffCode, phone, DBConnection.DB_OFFLINE_MSG);
+                return;
             }
 
             if (staffCode.isEmpty() || phone.isEmpty() || password.isEmpty()) {
@@ -101,6 +110,12 @@ public class StaffLoginServlet extends HttpServlet {
         }
 
         if ("/support/login".equals(path)) {
+            if (!DBConnection.isDatabaseReachable()) {
+                request.setAttribute("dbOffline", true);
+                forwardSupportError(request, response, staffCode, phone, DBConnection.DB_OFFLINE_MSG);
+                return;
+            }
+
             if (staffCode.isEmpty() || phone.isEmpty() || password.isEmpty()) {
                 forwardSupportError(request, response, staffCode, phone,
                         "Vui lòng nhập đầy đủ Mã nhân viên CSKH, Số điện thoại và Mật khẩu.");
@@ -129,6 +144,13 @@ public class StaffLoginServlet extends HttpServlet {
             HttpSession session = request.getSession(true);
             session.setAttribute("currentUser", user);
             response.sendRedirect(ctx + "/support/desk");
+        }
+    }
+
+    private void checkDbBeforeShow(HttpServletRequest request) {
+        if (!DBConnection.isDatabaseReachable()) {
+            request.setAttribute("dbOffline", true);
+            request.setAttribute("error", DBConnection.DB_OFFLINE_MSG);
         }
     }
 

@@ -14,6 +14,7 @@ import jakarta.servlet.annotation.WebFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.util.Collections;
 
 @WebFilter("/*")
 public class NotificationFilter implements Filter {
@@ -26,12 +27,26 @@ public class NotificationFilter implements Filter {
             if (session != null) {
                 User user = (User) session.getAttribute("currentUser");
                 if (user != null) {
-                    RentalStore.processPendingRefunds();
-                    RideStore.processPendingRefunds();
-                    httpReq.setAttribute("notifications", NotificationStore.findByUserId(user.getId()));
-                    httpReq.setAttribute("unreadCount", NotificationStore.countUnread(user.getId()));
-                    httpReq.setAttribute("walletBalance", WalletStore.getAvailableBalance(user.getId()));
-                    httpReq.setAttribute("walletPending", WalletStore.getPendingBalance(user.getId()));
+                    try {
+                        RentalStore.processPendingRefunds();
+                    } catch (Throwable ignored) {}
+                    try {
+                        RideStore.processPendingRefunds();
+                    } catch (Throwable ignored) {}
+                    try {
+                        httpReq.setAttribute("notifications", NotificationStore.findByUserId(user.getId()));
+                        httpReq.setAttribute("unreadCount", NotificationStore.countUnread(user.getId()));
+                    } catch (Throwable ignored) {
+                        httpReq.setAttribute("notifications", Collections.emptyList());
+                        httpReq.setAttribute("unreadCount", 0);
+                    }
+                    try {
+                        httpReq.setAttribute("walletBalance", WalletStore.getAvailableBalance(user.getId()));
+                        httpReq.setAttribute("walletPending", WalletStore.getPendingBalance(user.getId()));
+                    } catch (Throwable ignored) {
+                        httpReq.setAttribute("walletBalance", 0L);
+                        httpReq.setAttribute("walletPending", 0L);
+                    }
                 }
             }
         }

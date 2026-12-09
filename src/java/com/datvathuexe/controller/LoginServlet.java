@@ -1,6 +1,7 @@
 package com.datvathuexe.controller;
 
 import com.datvathuexe.model.User;
+import com.datvathuexe.util.DBConnection;
 import com.datvathuexe.util.UserStore;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -44,16 +45,19 @@ public class LoginServlet extends HttpServlet {
                 response.sendRedirect(ctx + "/login/owner");
                 return;
             }
+            checkDbBeforeShow(request);
             request.getRequestDispatcher("/WEB-INF/views/auth/login-customer.jsp").forward(request, response);
             return;
         }
 
         if ("/login/driver".equals(path)) {
+            checkDbBeforeShow(request);
             request.getRequestDispatcher("/WEB-INF/views/auth/login-driver.jsp").forward(request, response);
             return;
         }
 
         if ("/login/owner".equals(path)) {
+            checkDbBeforeShow(request);
             request.getRequestDispatcher("/WEB-INF/views/auth/login-owner.jsp").forward(request, response);
         }
     }
@@ -73,10 +77,24 @@ public class LoginServlet extends HttpServlet {
         }
     }
 
+    private void checkDbBeforeShow(HttpServletRequest request) {
+        if (!DBConnection.isDatabaseReachable()) {
+            request.setAttribute("dbOffline", true);
+            request.setAttribute("error", DBConnection.DB_OFFLINE_MSG);
+        }
+    }
+
     private void handleLogin(HttpServletRequest request, HttpServletResponse response,
                              String expectedRole, String formJsp) throws ServletException, IOException {
         String phone    = request.getParameter("phone") == null ? "" : request.getParameter("phone").trim();
         String password = request.getParameter("password") == null ? "" : request.getParameter("password");
+
+        // Kiểm tra kết nối CSDL trước tiên — không báo sai mật khẩu khi mất kết nối server
+        if (!DBConnection.isDatabaseReachable()) {
+            request.setAttribute("dbOffline", true);
+            forwardError(request, response, formJsp, phone, DBConnection.DB_OFFLINE_MSG, null, null);
+            return;
+        }
 
         HttpSession session = request.getSession(true);
         Long lockedUntil = (Long) session.getAttribute("LOGIN_LOCKED_UNTIL");
@@ -107,7 +125,6 @@ public class LoginServlet extends HttpServlet {
             return;
         }
 
-        // Chặn tuyệt đối tài khoản nội bộ (OPERATOR, ADMIN, SUPPORT) đăng nhập ở cổng khách/tài xế/chủ xe
         if (!expectedRole.equals(user.getRole())) {
             String correctPortalUrl = getLoginPathByRole(user.getRole());
             String correctPortalLabel = getRoleDisplayName(user.getRole());

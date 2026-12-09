@@ -21,12 +21,12 @@
     <div class="row g-4">
         <!-- CỘT TRÁI: THÔNG TIN XE & CHỦ XE -->
         <div class="col-lg-7">
-            <div class="service-tile p-0 overflow-hidden mb-4">
+            <div class="service-tile p-0 overflow-hidden mb-4 bg-white border rounded-4 shadow-sm">
                 <img src="${car.thumbnail}" class="w-100" style="max-height: 360px; object-fit: cover;" alt="<c:out value='${car.name}'/>">
                 <div class="p-4">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                         <span class="eco-pill"><c:out value="${car.fuelType == 'ELECTRIC' ? 'Xe điện EV (Giảm 15%)' : 'Xe xăng'}" /></span>
-                        <span class="fw-semibold small"><i class="ri-star-fill text-warning me-1"></i>${car.avgRating} • ${car.tripCount} chuyến</span>
+                        <span class="fw-semibold small"><i class="ri-star-fill text-warning me-1"></i>${car.avgRating} •${car.tripCount} chuyến</span>
                     </div>
                     <h1 class="h3 fw-bold mb-2" style="color: var(--eco-dark);"><c:out value="${car.name}" /></h1>
                     <p class="text-secondary small mb-3"><c:out value="${car.description}" /></p>
@@ -41,7 +41,7 @@
                     <div class="p-3 rounded-3 small d-flex flex-wrap justify-content-between align-items-center gap-2" style="background: var(--eco-bg);">
                         <div>
                             <span class="text-secondary">Chủ xe:</span> <strong><c:out value="${car.ownerName}" /></strong>
-                            <span class="text-secondary ms-2">• Khu vực:</span> <strong><c:out value="${car.districtName}, ${car.provinceName}" /></strong>
+                            <span class="text-secondary ms-2">• Địa chỉ xe:</span> <strong><c:out value="${car.districtName},${car.provinceName}" /></strong>
                         </div>
                         <span class="badge bg-success-subtle text-success">Có biên bản giao nhận &amp; hóa đơn đầy đủ</span>
                     </div>
@@ -49,19 +49,17 @@
             </div>
         </div>
 
-        <!-- CỘT PHẢI: KIỂM TRA ĐIỀU KIỆN & FORM ĐẶT + CHỌN CÁCH THANH TOÁN -->
- <!-- CỘT PHẢI: KIỂM TRA ĐIỀU KIỆN & FORM ĐẶT + CHỌN CÁCH THANH TOÁN -->
+        <!-- CỘT PHẢI: CHỌN LỊCH & ĐẶT XE (KHÔNG HIỆN GIAO TẬN NƠI TẠI ĐÂY) -->
         <div class="col-lg-5">
-            <div class="booking-dock">
+            <div class="booking-dock bg-white border rounded-4 p-4 shadow-sm">
                 <div class="d-flex justify-content-between align-items-baseline pb-3 mb-3 border-bottom" style="border-color: var(--border-soft) !important;">
                     <div>
-                        <span class="price-tag fs-4"><fmt:formatNumber value="${car.pricePerDay}" type="number" groupingUsed="true" />đ</span>
+                        <span class="price-tag fs-4 fw-bold text-success"><fmt:formatNumber value="${car.pricePerDay}" type="number" groupingUsed="true" />đ</span>
                         <span class="small text-secondary">/ngày</span>
                     </div>
                     <span class="small text-secondary">Đệm sạc/vệ sinh: <strong>2 giờ</strong></span>
                 </div>
 
-                <!-- Khung kiểm tra điều kiện người dùng -->
                 <div class="p-3 rounded-3 mb-3 small" style="background: #f8fafc; border: 1px solid var(--border-soft);">
                     <div class="fw-bold mb-1" style="color: var(--eco-dark);">Kiểm tra điều kiện đặt xe</div>
                     <c:choose>
@@ -70,49 +68,35 @@
                             <a href="${ctx}/login" class="btn btn-eco-outline btn-sm w-100">Đăng nhập để đặt xe</a>
                         </c:when>
                         <c:when test="${isSelfOwner}">
-                            <div class="text-danger fw-semibold">Bạn đang đăng nhập bằng tài khoản chủ xe này nên không thể tự đặt.</div>
+                            <div class="text-danger fw-semibold">Bạn đang đăng nhập bằng tài khoản chủ xe của chiếc xe này nên không thể tự đặt.</div>
                         </c:when>
                         <c:otherwise>
                             <div class="text-success"><i class="ri-checkbox-circle-fill me-1"></i>Đã đăng nhập &amp; xác thực SĐT</div>
-                            <div class="text-secondary" style="font-size:0.76rem;">Yêu cầu: Đủ 21 tuổi, mang theo CCCD &amp; GPLX hợp lệ khi nhận xe.</div>
+                            <div class="text-secondary" style="font-size:0.76rem;">Yêu cầu: Đủ 21 tuổi, có CCCD &amp; GPLX hợp lệ khi nhận xe.</div>
                         </c:otherwise>
                     </c:choose>
                 </div>
 
-                <form action="${ctx}/rental/book" method="post" class="d-grid gap-3" id="bookingForm">
+                <form action="${ctx}/rental/confirm" method="post" class="d-grid gap-3"
+                      data-loading-text="Đang kiểm tra lịch trống &amp; chuẩn bị trang giao nhận...">
                     <input type="hidden" name="carId" value="${car.id}">
 
                     <div class="row g-2">
                         <div class="col-6 eco-input-group">
-                            <label>Nhận xe *</label>
-                            <input type="datetime-local" id="bkStartDate" name="startDate" class="form-control" required>
+                            <label class="small fw-semibold">Nhận xe *</label>
+                            <input type="datetime-local" name="startDate" id="startDateInput" class="form-control" required>
                         </div>
                         <div class="col-6 eco-input-group">
-                            <label>Trả xe *</label>
-                            <input type="datetime-local" id="bkEndDate" name="endDate" class="form-control" required>
+                            <label class="small fw-semibold">Trả xe *</label>
+                            <input type="datetime-local" name="endDate" id="endDateInput" class="form-control" required>
                         </div>
                     </div>
 
                     <div class="eco-input-group">
-                        <label>Hình thức nhận xe</label>
-                        <select name="deliveryMode" id="deliveryMode" class="form-select">
-                            <option value="SELF_PICKUP">Tự đến nhận xe (0đ)</option>
-                            <option value="HOME_DELIVERY">Giao xe tận nơi (miễn phí 5km đầu, +15.000đ/km)</option>
-                        </select>
-                    </div>
-
-                    <div class="eco-input-group d-none" id="deliveryAddressGroup">
-                        <label>Địa chỉ giao xe &amp; khoảng cách ước tính (km)</label>
-                        <input type="text" name="deliveryAddress" class="form-control mb-2" placeholder="Nhập địa chỉ nhận xe...">
-                        <input type="number" id="kmEstimate" name="kmEstimate" class="form-control" value="8" min="1" max="100" placeholder="Số km ước tính">
-                    </div>
-
-                    <!-- CHỌN PHƯƠNG THỨC THANH TOÁN LINH HOẠT -->
-                    <div class="eco-input-group">
-                        <label>Chọn phương thức thanh toán &amp; xuất hóa đơn *</label>
-                        <select name="paymentPlan" id="paymentPlan" class="form-select" required>
-                            <option value="DEPOSIT">1. Đặt cọc 30% giữ lịch — Trả nốt 70% khi nhận xe</option>
-                            <option value="FULL">2. Thanh toán đủ 100% ngay — Khóa lịch &amp; xuất hóa đơn đủ</option>
+                        <label class="small fw-semibold">Phương thức thanh toán &amp; xuất hóa đơn *</label>
+                        <select name="paymentPlan" class="form-select" required>
+                            <option value="DEPOSIT">1. Đặt cọc 30% giữ lịch — Thanh toán qua Ví / QR</option>
+                            <option value="FULL">2. Thanh toán đủ 100% ngay — Thanh toán qua Ví / QR</option>
                             <option value="AT_PICKUP">3. Tới nơi mới thanh toán — Chờ chủ xe duyệt &amp; thu khi nhận xe</option>
                         </select>
                     </div>
@@ -124,32 +108,26 @@
                         </label>
                     </div>
 
-                    <!-- Bảng tính giá tự động theo lựa chọn -->
                     <div class="p-3 rounded-3 small" style="background: var(--eco-mint); border: 1px solid #C2F0DC;">
                         <div class="d-flex justify-content-between mb-1">
-                            <span>Giá thuê (<strong id="calcDays">1</strong> ngày):</span>
-                            <strong id="calcBase"><fmt:formatNumber value="${samplePrice.baseAmount}" type="number" groupingUsed="true" />đ</strong>
+                            <span>Giá gốc (1 ngày mẫu):</span>
+                            <strong><fmt:formatNumber value="${sampleBaseAmount}" type="number" groupingUsed="true" />đ</strong>
                         </div>
                         <div class="d-flex justify-content-between mb-1 text-success">
                             <span>Ưu đãi xe điện EV:</span>
-                            <strong id="calcDiscount">-<fmt:formatNumber value="${samplePrice.discountAmount}" type="number" groupingUsed="true" />đ</strong>
-                        </div>
-                        <div class="d-flex justify-content-between mb-1">
-                            <span>Bảo hiểm &amp; giao xe:</span>
-                            <strong id="calcExtra"><fmt:formatNumber value="${samplePrice.insuranceAmount}" type="number" groupingUsed="true" />đ</strong>
+                            <strong>-<fmt:formatNumber value="${sampleDiscountAmount}" type="number" groupingUsed="true" />đ</strong>
                         </div>
                         <div class="d-flex justify-content-between pt-2 border-top fw-bold" style="border-color: #b7e6d1 !important;">
-                            <span>Tổng đơn thuê:</span>
-                            <span class="text-dark fs-6" id="calcTotal"><fmt:formatNumber value="${samplePrice.totalAmount}" type="number" groupingUsed="true" />đ</span>
+                            <span>Tạm tính (1 ngày kèm bảo hiểm):</span>
+                            <span class="text-dark"><fmt:formatNumber value="${sampleTotalAmount}" type="number" groupingUsed="true" />đ</span>
                         </div>
-                        <div class="d-flex justify-content-between mt-1 text-success fw-semibold" style="font-size:0.8rem;">
-                            <span id="calcPayNowLabel">Cần thanh toán ngay (cọc 30%):</span>
-                            <span id="calcPayNow"><fmt:formatNumber value="${samplePrice.depositRequired}" type="number" groupingUsed="true" />đ</span>
+                        <div class="text-secondary mt-1" style="font-size:0.74rem;">
+                            Cọc tham chiếu (30%): <strong><fmt:formatNumber value="${sampleDepositRequired}" type="number" groupingUsed="true" />đ</strong> • Ở bước tiếp theo bạn sẽ chọn tự lấy xe hoặc giao tận nơi (tính km tự động bằng bản đồ).
                         </div>
                     </div>
 
                     <button type="submit" class="btn btn-eco w-100 py-2" style="height: 46px;" ${(not isLoggedIn || isSelfOwner) ? 'disabled' : ''}>
-                        <i class="ri-check-double-line me-1"></i>Xác nhận đặt xe &amp; Xuất hóa đơn
+                        Đặt xe ngay <i class="ri-arrow-right-line ms-1"></i>
                     </button>
                 </form>
             </div>
@@ -158,81 +136,24 @@
 </main>
 
 <script>
-    (function initCarDetailBooking() {
-        const pricePerDay = Number('${car.pricePerDay}') || 0;
-        const isEV = '${car.fuelType}' === 'ELECTRIC';
-
-        const startEl = document.getElementById('bkStartDate');
-        const endEl = document.getElementById('bkEndDate');
-        const deliveryEl = document.getElementById('deliveryMode');
-        const addrGroup = document.getElementById('deliveryAddressGroup');
-        const kmEl = document.getElementById('kmEstimate');
-        const insEl = document.getElementById('includeInsurance');
-        const planEl = document.getElementById('paymentPlan');
-
-        const pad = n => String(n).padStart(2, '0');
-        const toISO = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
-                         + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-
-        const now = new Date();
-        now.setMinutes(0, 0, 0);
-        now.setHours(now.getHours() + 2);
-        const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-
-        startEl.min = toISO(now);
-        startEl.value = toISO(now);
-        endEl.min = toISO(tomorrow);
-        endEl.value = toISO(tomorrow);
-
-        function recalc() {
-            const s = new Date(startEl.value);
-            const e = new Date(endEl.value);
-            let mins = Math.max(240, (e - s) / 60000);
-            if (isNaN(mins) || mins < 240) mins = 1440;
-            const days = Math.max(1, Math.ceil(mins / 1440));
-
-            const base = pricePerDay * days;
-            let discount = 0;
-            if (isEV) {
-                const cap = days >= 3 ? 1500000 : 500000;
-                discount = Math.min(Math.round(base * 0.15), cap);
-            }
-            const ins = insEl.checked ? (90000 * days) : 0;
-            let deliv = 0;
-            if (deliveryEl.value === 'HOME_DELIVERY') {
-                const km = Math.max(0, Number(kmEl.value) || 0);
-                deliv = Math.max(0, km - 5) * 15000;
-            }
-            const total = Math.max(0, base - discount + ins + deliv);
-            const deposit = Math.round(total * 0.30);
-
-            document.getElementById('calcDays').textContent = days;
-            document.getElementById('calcBase').textContent = base.toLocaleString('vi-VN') + 'đ';
-            document.getElementById('calcDiscount').textContent = '-' + discount.toLocaleString('vi-VN') + 'đ';
-            document.getElementById('calcExtra').textContent = (ins + deliv).toLocaleString('vi-VN') + 'đ';
-            document.getElementById('calcTotal').textContent = total.toLocaleString('vi-VN') + 'đ';
-
-            const payNowLabel = document.getElementById('calcPayNowLabel');
-            const payNowEl = document.getElementById('calcPayNow');
-            if (planEl.value === 'FULL') {
-                payNowLabel.textContent = 'Thanh toán ngay (100%):';
-                payNowEl.textContent = total.toLocaleString('vi-VN') + 'đ';
-            } else if (planEl.value === 'AT_PICKUP') {
-                payNowLabel.textContent = 'Thanh toán ngay (Trả khi nhận xe):';
-                payNowEl.textContent = '0đ';
-            } else {
-                payNowLabel.textContent = 'Cần thanh toán ngay (Cọc 30%):';
-                payNowEl.textContent = deposit.toLocaleString('vi-VN') + 'đ';
-            }
+    (function () {
+        const startInput = document.getElementById('startDateInput');
+        const endInput = document.getElementById('endDateInput');
+        function toLocalIso(d) {
+            const pad = n => String(n).padStart(2, '0');
+            return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+                 + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
         }
-
-        deliveryEl.addEventListener('change', () => {
-            addrGroup.classList.toggle('d-none', deliveryEl.value !== 'HOME_DELIVERY');
-            recalc();
-        });
-        [startEl, endEl, kmEl, insEl, planEl].forEach(el => el.addEventListener('change', recalc));
-        kmEl.addEventListener('input', recalc);
-        recalc();
+        if (startInput && !startInput.value) {
+            const s = new Date(Date.now() + 3 * 3600 * 1000);
+            s.setMinutes(0, 0, 0);
+            startInput.value = toLocalIso(s);
+        }
+        if (endInput && !endInput.value) {
+            const e = new Date(Date.now() + 27 * 3600 * 1000);
+            e.setMinutes(0, 0, 0);
+            endInput.value = toLocalIso(e);
+        }
     })();
 </script>
 

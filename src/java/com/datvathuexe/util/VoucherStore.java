@@ -23,7 +23,8 @@ public class VoucherStore {
 
     public static List<Voucher> getAll() {
         List<Voucher> list = new ArrayList<>();
-        String sql = "SELECT code, title, payment_channel, discount_type, discount_value, max_discount, min_order_amount, description FROM vouchers WHERE active = 1 ORDER BY code ASC";
+        String sql = "SELECT code, title, payment_channel, discount_type, discount_value, max_discount, min_order_amount, description "
+                + "FROM vouchers WHERE active = 1 ORDER BY code ASC";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
@@ -47,7 +48,8 @@ public class VoucherStore {
     public static Voucher findByCode(String code) {
         if (code == null || code.trim().isEmpty()) return null;
         String normalized = code.trim().toUpperCase();
-        String sql = "SELECT code, title, payment_channel, discount_type, discount_value, max_discount, min_order_amount, description FROM vouchers WHERE UPPER(code) = ? AND active = 1 LIMIT 1";
+        String sql = "SELECT code, title, payment_channel, discount_type, discount_value, max_discount, min_order_amount, description "
+                + "FROM vouchers WHERE UPPER(code) = ? AND active = 1 LIMIT 1";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, normalized);
@@ -72,6 +74,11 @@ public class VoucherStore {
 
     public static VoucherResult validateAndCalc(String code, String paymentChannel,
                                               long baseFare, long existingDiscount, long subtotalAfterEv) {
+        // Không nhập / không gắn mã voucher -> hợp lệ và giảm 0đ
+        if (code == null || code.trim().isEmpty()) {
+            return new VoucherResult(true, 0L, "");
+        }
+
         Voucher v = findByCode(code);
         if (v == null) {
             return new VoucherResult(false, 0L, "Mã voucher không tồn tại hoặc đã hết hạn.");

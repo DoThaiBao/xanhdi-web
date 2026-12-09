@@ -25,6 +25,7 @@ public class WalletServlet extends HttpServlet {
 
         request.setAttribute("availableBalance", WalletStore.getAvailableBalance(user.getId()));
         request.setAttribute("pendingBalance", WalletStore.getPendingBalance(user.getId()));
+        request.setAttribute("activeHolds", WalletStore.getActiveHolds(user.getId()));
         request.setAttribute("transactions", WalletStore.getTransactions(user.getId()));
         request.getRequestDispatcher("/WEB-INF/views/customer/wallet.jsp").forward(request, response);
     }
@@ -39,17 +40,24 @@ public class WalletServlet extends HttpServlet {
             response.sendRedirect(request.getContextPath() + "/login");
             return;
         }
-        
 
+        String ctx = request.getContextPath();
         String action = request.getParameter("action");
+
+        if ("demoRelease24h".equals(action)) {
+            WalletStore.fastForward24hForDemo(user.getId());
+            response.sendRedirect(ctx + "/wallet?msg=released_24h");
+            return;
+        }
+
         long amount = 0L;
         try {
             amount = Long.parseLong(request.getParameter("amount"));
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
 
-        String ctx = request.getContextPath();
         if ("topup".equals(action) && amount >= 50_000L) {
-            WalletStore.topUp(user.getId(), amount, "Nạp tiền nhanh qua VietQR (Demo)");
+            WalletStore.topUp(user.getId(), amount, "Nạp tiền qua mã QR Demo (VietQR)");
             String back = request.getParameter("returnTo");
             if ("checkout".equals(back)) {
                 response.sendRedirect(ctx + "/rental/checkout?topup=1");
@@ -60,15 +68,29 @@ public class WalletServlet extends HttpServlet {
         }
 
         if ("withdraw".equals(action) && amount >= 50_000L) {
-            String bankInfo = request.getParameter("bankInfo");
-            if (bankInfo == null || bankInfo.trim().isEmpty()) bankInfo = "Tài khoản ngân hàng liên kết";
-            boolean ok = WalletStore.withdraw(user.getId(), amount, bankInfo.trim());
+            String bankName = request.getParameter("bankName");
+            String accountNumber = request.getParameter("accountNumber");
+            String accountHolder = request.getParameter("accountHolder");
+
+            StringBuilder bankInfo = new StringBuilder();
+            if (bankName != null && !bankName.trim().isEmpty()) {
+                bankInfo.append(bankName.trim());
+            }
+            if (accountNumber != null && !accountNumber.trim().isEmpty()) {
+                if (bankInfo.length() > 0) bankInfo.append(" - ");
+                bankInfo.append(accountNumber.trim());
+            }
+            if (accountHolder != null && !accountHolder.trim().isEmpty()) {
+                if (bankInfo.length() > 0) bankInfo.append(" (");
+                bankInfo.append(accountHolder.trim().toUpperCase());
+                if (bankName != null || accountNumber != null) bankInfo.append(")");
+            }
+            if (bankInfo.length() == 0) {
+                bankInfo.append("Tài khoản ngân hàng liên kết (QR Demo)");
+            }
+
+            boolean ok = WalletStore.withdraw(user.getId(), amount, bankInfo.toString() + " [QR Demo]");
             response.sendRedirect(ctx + "/wallet?msg=" + (ok ? "withdraw_ok" : "insufficient"));
-            return;
-        }
-        if ("demoRelease24h".equals(action)) {
-            WalletStore.fastForward24hForDemo(user.getId());
-            response.sendRedirect(ctx + "/wallet?msg=released_24h");
             return;
         }
 

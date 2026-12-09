@@ -7,6 +7,7 @@ import com.datvathuexe.model.User;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -19,6 +20,7 @@ public class RentalStore {
     private static final AtomicInteger ORDER_SEQ = new AtomicInteger(100);
     private static final AtomicInteger INV_SEQ = new AtomicInteger(1000);
     private static final double PLATFORM_FEE_RATE = 0.10;
+    private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     public static class PriceBreakdown {
         public int days;
@@ -28,11 +30,22 @@ public class RentalStore {
         public long deliveryFee;
         public long totalAmount;
         public long depositRequired;
+        public long platformFee;
         public long ownerNetAmount;
+
+        public int getDays() { return days; }
+        public long getBaseAmount() { return baseAmount; }
+        public long getDiscountAmount() { return discountAmount; }
+        public long getInsuranceAmount() { return insuranceAmount; }
+        public long getDeliveryFee() { return deliveryFee; }
+        public long getTotalAmount() { return totalAmount; }
+        public long getDepositRequired() { return depositRequired; }
+        public long getPlatformFee() { return platformFee; }
+        public long getOwnerNetAmount() { return ownerNetAmount; }
     }
 
     public static PriceBreakdown calculatePrice(Car car, LocalDateTime start, LocalDateTime end,
-                                               boolean includeInsurance, boolean homeDelivery, int kmEstimate) {
+                                                boolean includeInsurance, boolean homeDelivery, int kmEstimate) {
         PriceBreakdown pb = new PriceBreakdown();
         long minutes = Math.max(240, Duration.between(start, end).toMinutes());
         int days = (int) Math.ceil(minutes / 1440.0);
@@ -62,33 +75,68 @@ public class RentalStore {
         pb.depositRequired = Math.round(pb.totalAmount * 0.30);
 
         long serviceGross = Math.max(0L, pb.baseAmount - pb.discountAmount + pb.deliveryFee);
-        long platformFee = Math.round(serviceGross * PLATFORM_FEE_RATE);
-        pb.ownerNetAmount = Math.max(0L, serviceGross - platformFee);
+        pb.platformFee = Math.round(serviceGross * PLATFORM_FEE_RATE);
+        pb.ownerNetAmount = Math.max(0L, serviceGross - pb.platformFee);
         return pb;
     }
 
+    /** Kiểm tra conflict bằng SQL trực tiếp — không load toàn bộ đơn. */
     public static boolean hasScheduleConflict(int carId, LocalDateTime newStart, LocalDateTime newEnd) {
-        for (RentalOrder o : getAllOrders()) {
-            if (o.getCarId() != carId) continue;
-            String st = o.getStatus();
-            if ("REJECTED".equals(st) || "CANCELLED".equals(st)) continue;
-
-            LocalDateTime bufferedStart = o.getStartTime().minusHours(2);
-            LocalDateTime bufferedEnd = o.getEndTime().plusHours(2);
-            if (newStart.isBefore(bufferedEnd) && newEnd.isAfter(bufferedStart)) {
-                return true;
+        String sql = "SELECT COUNT(*) FROM rental_orders "
+                + "WHERE car_id = ? AND status NOT IN ('REJECTED','CANCELLED') "
+                + "AND start_time < ? AND end_time > ?";
+        LocalDateTime bufferedStart = newStart.minusHours(2);
+        LocalDateTime bufferedEnd = newEnd.plusHours(2);
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, carId);
+            ps.setTimestamp(2, Timestamp.valueOf(bufferedEnd));
+            ps.setTimestamp(3, Timestamp.valueOf(bufferedStart));
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) return rs.getInt(1) > 0;
             }
+        } catch (SQLException e) {
+            System.err.println("[RentalStore] hasScheduleConflict failed: " + e.getMessage());
         }
         return false;
     }
 
-    // ===== SỬA: thêm voucherCode, paymentChannel vào CUỐI signature =====
+    // Overload 1 (12 tham số): dùng cho CheckoutServlet & MoMoPaymentServlet
+    public static synchronized RentalOrder createOrder(
+            User customer, Car car, LocalDateTime startTime, LocalDateTime endTime, String deliveryMode, String deliveryAddress, String paymentPlan, String idNumber, String licenseNo, String paymentChannel, String voucherCode, long voucherDiscount) {
+        return createOrder(customer, car, startTime, endTime,
+                deliveryMode, deliveryAddress, paymentPlan,
+                idNumber, licenseNo, paymentChannel, voucherCode, voucherDiscount,
+                true, 0);
+    }
+
+    // Overload 2 (12 tham số có includeInsurance & kmEstimate): dùng cho CarRentalServlet
     public static synchronized RentalOrder createOrder(
             User customer, Car car, LocalDateTime startTime, LocalDateTime endTime,
-            String paymentPlan, String deliveryMode, String deliveryAddress,
-            long voucherDiscount, String idNumber, String licenseNo,
-            boolean includeInsurance, int kmEstimate,
-            String voucherCode, String paymentChannel) {
+            String paymentPlan, String paymentChannel, String voucherCode, long voucherDiscount,
+            String deliveryMode, String deliveryAddress,
+            boolean includeInsurance, int kmEstimate) {
+        String idNumber = (customer.getIdNumber() != null && !customer.getIdNumber().trim().isEmpty())
+                ? customer.getIdNumber().trim() : "Đã xác thực OTP";
+        String licenseNo = (customer.getLicenseNumber() != null && !customer.getLicenseNumber().trim().isEmpty())
+                ? customer.getLicenseNumber().trim() : "GPLX-DEMO";
+        return createOrder(customer, car, startTime, endTime,
+                deliveryMode, deliveryAddress, paymentPlan,
+                idNumber, licenseNo, paymentChannel, voucherCode, voucherDiscount,
+                includeInsurance, kmEstimate);
+    }
+
+    // Hàm cốt lõi (14 tham số)
+    public static synchronized RentalOrder createOrder(
+            User customer, Car car, LocalDateTime startTime, LocalDateTime endTime,
+            String deliveryMode, String deliveryAddress, String paymentPlan,
+            String idNumber, String licenseNo,
+            String paymentChannel, String voucherCode, long voucherDiscount,
+            boolean includeInsurance, int kmEstimate) {
+
+        if (hasScheduleConflict(car.getId(), startTime, endTime)) {
+            throw new IllegalStateException("Xe đã có lịch trùng trong khoảng thời gian này.");
+        }
 
         PriceBreakdown pb = calculatePrice(car, startTime, endTime, includeInsurance,
                 "HOME_DELIVERY".equals(deliveryMode), kmEstimate);
@@ -101,9 +149,8 @@ public class RentalStore {
         long deposit = "DEPOSIT".equals(paymentPlan) ? Math.round(total * 0.30)
                 : ("FULL".equals(paymentPlan) ? total : 0L);
 
-        long serviceGross = Math.max(0L, pb.baseAmount - pb.discountAmount + pb.deliveryFee);
-        long fee = Math.round(serviceGross * PLATFORM_FEE_RATE);
-        long ownerNet = Math.max(0L, serviceGross - fee);
+        long fee = pb.platformFee;
+        long ownerNet = pb.ownerNetAmount;
 
         RentalOrder o = new RentalOrder();
         o.setOrderCode("XD-R" + (System.currentTimeMillis() % 100000) + ORDER_SEQ.getAndIncrement());
@@ -141,8 +188,8 @@ public class RentalStore {
         o.setVoucherDiscount(safeVoucher);
         o.setPlatformFee(fee);
         o.setOwnerNetAmount(ownerNet);
-        o.setPaymentChannel(paymentChannel);
 
+        boolean escrowed = false;
         if ("AT_PICKUP".equals(paymentPlan)) {
             o.setStatus("PENDING_OWNER");
             o.setPaidAmount(0L);
@@ -152,13 +199,20 @@ public class RentalStore {
             o.setStatus("PENDING_OWNER");
             o.setPaidAmount(deposit);
             o.setRemainingAmount(Math.max(0L, total - deposit));
+            o.setPaymentChannel(paymentChannel);
 
             long escrowAmt = "FULL".equals(paymentPlan) ? ownerNet : Math.min(deposit, ownerNet);
             WalletStore.addTripEscrow(o.getOwnerId(), escrowAmt, o.getOrderCode(),
                     "Tạm giữ tiền đơn #" + o.getOrderCode() + " (chờ hoàn tất chuyến & khóa 24h)");
+            escrowed = true;
         }
 
-        insertOrderToDb(o);
+        if (!insertOrderToDb(o)) {
+            if (escrowed) {
+                WalletStore.cancelOrderEscrow(o.getOwnerId(), o.getOrderCode());
+            }
+            return null;
+        }
 
         if ("AT_PICKUP".equals(paymentPlan)) {
             addInvoice(o, "BOOKING_SUMMARY", "PENDING", "ISSUED", 0L,
@@ -184,6 +238,8 @@ public class RentalStore {
     public static synchronized boolean ownerRejectOrder(String orderCode) {
         RentalOrder o = findByCode(orderCode);
         if (o == null || !"PENDING_OWNER".equals(o.getStatus())) return false;
+        if ("REFUNDED".equals(o.getRefundStatus())) return false;
+
         o.setStatus("REJECTED");
 
         if (o.getPaidAmount() > 0) {
@@ -203,6 +259,8 @@ public class RentalStore {
     public static synchronized boolean payRemainingOnPickup(String orderCode, String method) {
         RentalOrder o = findByCode(orderCode);
         if (o == null) return false;
+        if (!"CONFIRMED".equals(o.getStatus()) && !"PENDING_OWNER".equals(o.getStatus())) return false;
+
         long due = o.getRemainingAmount();
         if (due > 0) {
             o.setPaidAmount(o.getPaidAmount() + due);
@@ -218,6 +276,8 @@ public class RentalStore {
     public static synchronized boolean completeOrder(String orderCode) {
         RentalOrder o = findByCode(orderCode);
         if (o == null) return false;
+        if (!"IN_PROGRESS".equals(o.getStatus())) return false;
+
         o.setStatus("COMPLETED");
 
         if (!o.isSettledToOwner()) {
@@ -251,6 +311,7 @@ public class RentalStore {
                                                                    String refundDest, String reason) {
         RentalOrder o = findByCode(orderCode);
         if (o == null || o.getCustomerId() != customerId || !"PENDING_OWNER".equals(o.getStatus())) return false;
+        if ("REFUNDED".equals(o.getRefundStatus())) return false;
 
         o.setStatus("CANCELLED");
         o.setCancelledBy("CUSTOMER");
@@ -287,6 +348,7 @@ public class RentalStore {
     public static synchronized boolean ownerCancelOrder(String orderCode, String reasonCode, String customNote) {
         RentalOrder o = findByCode(orderCode);
         if (o == null || (!"PENDING_OWNER".equals(o.getStatus()) && !"CONFIRMED".equals(o.getStatus()))) return false;
+        if ("REFUNDED".equals(o.getRefundStatus())) return false;
 
         String baseReason;
         if ("VEHICLE_ISSUE".equals(reasonCode)) baseReason = "Xe gặp sự cố kỹ thuật / bảo dưỡng đột xuất";
@@ -351,7 +413,8 @@ public class RentalStore {
                     );
                 }
             }
-        } catch (Exception ignored) {
+        } catch (SQLException e) {
+            System.err.println("[RentalStore] processPendingRefunds failed: " + e.getMessage());
         }
     }
 
@@ -397,12 +460,13 @@ public class RentalStore {
             ps.setLong(8, o.getPlatformFee());
             ps.setString(9, status);
             ps.executeUpdate();
-        } catch (Exception ignored) {
+        } catch (SQLException e) {
+            System.err.println("[RentalStore] addInvoice failed: " + e.getMessage());
         }
         o.getInvoices().add(inv);
     }
 
-    private static void insertOrderToDb(RentalOrder o) {
+    private static boolean insertOrderToDb(RentalOrder o) {
         String sql = "INSERT INTO rental_orders (order_code, car_id, car_name, license_plate, fuel_type, province_name, owner_id, owner_name, owner_phone, customer_id, customer_name, customer_phone, customer_id_number, customer_license_no, start_time, end_time, rental_days, delivery_mode, delivery_address, payment_plan, status, base_amount, discount_amount, insurance_amount, delivery_fee, total_amount, deposit_required, paid_amount, remaining_amount, owner_net_amount, voucher_code, voucher_discount, platform_fee, payment_channel, settled_to_owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -441,8 +505,10 @@ public class RentalStore {
             ps.setLong(33, o.getPlatformFee());
             ps.setString(34, o.getPaymentChannel());
             ps.setInt(35, o.isSettledToOwner() ? 1 : 0);
-            ps.executeUpdate();
-        } catch (Exception ignored) {
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.err.println("[RentalStore] insertOrderToDb failed: " + e.getMessage());
+            return false;
         }
     }
 
@@ -462,11 +528,12 @@ public class RentalStore {
             ps.setTimestamp(10, o.getRefundEta() != null ? Timestamp.valueOf(o.getRefundEta()) : null);
             ps.setString(11, o.getOrderCode());
             ps.executeUpdate();
-        } catch (Exception ignored) {
+        } catch (SQLException e) {
+            System.err.println("[RentalStore] updateOrderInDb failed: " + e.getMessage());
         }
     }
 
-    private static RentalOrder mapOrder(Connection conn, ResultSet rs) throws Exception {
+    private static RentalOrder mapOrder(Connection conn, ResultSet rs) throws SQLException {
         RentalOrder o = new RentalOrder();
         o.setOrderCode(rs.getString("order_code"));
         o.setCarId(rs.getInt("car_id"));
@@ -510,7 +577,7 @@ public class RentalStore {
         o.setRefundAmount(rs.getLong("refund_amount"));
         if (rs.getTimestamp("refund_eta") != null) o.setRefundEta(rs.getTimestamp("refund_eta").toLocalDateTime());
         if (rs.getTimestamp("created_at") != null) {
-            o.setCreatedAt(rs.getTimestamp("created_at").toLocalDateTime().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")));
+            o.setCreatedAt(rs.getTimestamp("created_at").toLocalDateTime().format(FMT));
         }
 
         List<Invoice> invs = new ArrayList<>();
@@ -559,7 +626,8 @@ public class RentalStore {
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) return mapOrder(conn, rs);
             }
-        } catch (Exception ignored) {
+        } catch (SQLException e) {
+            System.err.println("[RentalStore] findByCode failed: " + e.getMessage());
         }
         return null;
     }
@@ -573,7 +641,8 @@ public class RentalStore {
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) list.add(mapOrder(conn, rs));
             }
-        } catch (Exception ignored) {
+        } catch (SQLException e) {
+            System.err.println("[RentalStore] findByCustomerId failed: " + e.getMessage());
         }
         return list;
     }
@@ -587,7 +656,8 @@ public class RentalStore {
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) list.add(mapOrder(conn, rs));
             }
-        } catch (Exception ignored) {
+        } catch (SQLException e) {
+            System.err.println("[RentalStore] findByOwnerId failed: " + e.getMessage());
         }
         return list;
     }
@@ -599,7 +669,8 @@ public class RentalStore {
              PreparedStatement ps = conn.prepareStatement("SELECT * FROM rental_orders ORDER BY created_at DESC");
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) list.add(mapOrder(conn, rs));
-        } catch (Exception ignored) {
+        } catch (SQLException e) {
+            System.err.println("[RentalStore] getAllOrders failed: " + e.getMessage());
         }
         return list;
     }

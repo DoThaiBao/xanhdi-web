@@ -2,16 +2,19 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <c:set var="ctx" value="${pageContext.request.contextPath}" />
-<c:set var="isLoggedIn" value="${not empty sessionScope.currentUser}" />
-<c:set var="pageTitle" value="${driver.vehicleName} (${driver.shortName}) - XanhDi" scope="request" />
+<c:set var="pageTitle" value="Đặt xe cùng ${driver.shortName} - XanhDi" scope="request" />
 
 <jsp:include page="/WEB-INF/views/common/header.jsp" />
 
-<main class="container py-4 flex-grow-1">
-    <div class="mb-3 small">
-        <a href="${ctx}/ride/book" class="text-secondary text-decoration-none">
-            <i class="ri-arrow-left-line me-1"></i>Quay lại danh sách xe có tài xế
-        </a>
+<main class="container py-4 py-lg-5 flex-grow-1">
+    <div class="mb-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <a href="${ctx}/ride/book" class="text-decoration-none small text-secondary d-inline-flex align-items-center gap-1 mb-1">
+                <i class="ri-arrow-left-line"></i>Quay lại danh sách tài xế
+            </a>
+            <h1 class="h3 fw-bold mb-0" style="color: var(--eco-dark);">Xác nhận lịch trình &amp; Thanh toán</h1>
+        </div>
+        <span class="eco-pill"><i class="ri-shield-check-line text-success"></i> Bảo vệ giao dịch XanhDi</span>
     </div>
 
     <c:if test="${not empty rideError}">
@@ -21,428 +24,520 @@
         </div>
     </c:if>
 
-    <div class="row g-4">
-        <!-- CỘT TRÁI: THÔNG TIN XE, CHỈ SỐ TÀI XẾ & LỊCH BẬN ĐÃ ẨN DANH -->
-        <div class="col-lg-7 d-flex flex-column gap-4">
-            <div class="bg-white border rounded-4 overflow-hidden shadow-sm" style="border-color: var(--border-soft) !important;">
-                <img src="${driver.thumbnail}" class="w-100" style="max-height: 340px; object-fit: cover;" alt="<c:out value='${driver.vehicleName}'/>">
-                <div class="p-4">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                        <span class="eco-pill"><c:out value="${driver.vehicleClassLabel}" /></span>
-                        <span class="badge bg-light text-secondary border">
-                            <i class="ri-lock-line me-1"></i>SĐT &amp; họ tên đầy đủ mở sau khi đặt
-                        </span>
-                    </div>
+    <form action="${ctx}/ride/detail" method="post" id="rideBookingForm"
+          data-confirm-title="Xác nhận đặt xe có tài xế"
+          data-confirm-msg="Bạn có chắc chắn muốn xác nhận đặt chuyến xe này không?"
+          data-confirm-btn="Xác nhận đặt chuyến"
+          data-loading-text="Đang tạo chuyến xe...">
+        <input type="hidden" name="driverId" value="${driver.id}">
 
-                    <h1 class="h3 fw-bold mb-1" style="color: var(--eco-dark);">
-                        <c:out value="${driver.vehicleName}" /> • <span class="text-success"><c:out value="${driver.shortName}" /></span>
-                    </h1>
-                    <p class="small text-secondary mb-3"><c:out value="${driver.bio}" /></p>
+        <div class="row g-4">
+            <!-- CỘT TRÁI -->
+            <div class="col-lg-7 d-flex flex-column gap-4">
 
-                    <div class="row g-2 text-center small mb-3">
-                        <div class="col-6 col-sm-3">
-                            <div class="p-2 rounded-3 bg-light">
-                                <strong class="text-success fs-6">${driver.diligenceScore}%</strong>
-                                <div class="text-secondary" style="font-size: 0.72rem;">Độ chuyên cần</div>
+                <!-- 1. THÔNG TIN XE & TÀI XẾ -->
+                <div class="bg-white border rounded-4 p-4 shadow-sm" style="border-color: var(--border-soft) !important;">
+                    <div class="d-flex flex-column flex-sm-row gap-3 align-items-sm-center">
+                        <img src="${driver.thumbnail}" alt="<c:out value='${driver.vehicleName}'/>"
+                             class="rounded-3 object-fit-cover" style="width: 120px; height: 84px;">
+                        <div class="flex-grow-1">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <h5 class="fw-bold mb-0 text-dark"><c:out value="${driver.vehicleName}" /></h5>
+                                <c:if test="${driver.electric}">
+                                    <span class="badge bg-success-subtle text-success rounded-pill small">Xe điện -15%</span>
+                                </c:if>
                             </div>
-                        </div>
-                        <div class="col-6 col-sm-3">
-                            <div class="p-2 rounded-3 bg-light">
-                                <strong class="text-dark fs-6"><i class="ri-star-fill text-warning me-1"></i>${driver.avgRating}</strong>
-                                <div class="text-secondary" style="font-size: 0.72rem;">Chất lượng (${driver.ratingCount})</div>
+                            <div class="small text-secondary mb-2">
+                                Tài xế <strong class="text-dark"><c:out value="${driver.shortName}" /></strong>
+                                • ${driver.seats} chỗ • Biển <c:out value="${driver.maskedPlate}" /> • <c:out value="${driver.provinceName}" />
                             </div>
-                        </div>
-                        <div class="col-6 col-sm-3">
-                            <div class="p-2 rounded-3 bg-light">
-                                <strong>${driver.seats} chỗ</strong>
-                                <div class="text-secondary" style="font-size: 0.72rem;">Biển: <c:out value="${driver.maskedPlate}" /></div>
-                            </div>
-                        </div>
-                        <div class="col-6 col-sm-3">
-                            <div class="p-2 rounded-3 bg-light">
-                                <strong>${driver.completedTrips} chuyến</strong>
-                                <div class="text-secondary" style="font-size: 0.72rem;">${driver.experienceYears} năm KN</div>
+                            <div class="d-flex flex-wrap gap-3 small">
+                                <span><i class="ri-star-fill text-warning me-1"></i><strong>${driver.avgRating}</strong> (${driver.ratingCount} đánh giá)</span>
+                                <span class="text-success"><i class="ri-shield-check-line me-1"></i>Chuyên cần ${driver.diligenceScore}%</span>
+                                <span class="text-secondary"><i class="ri-steering-line me-1"></i>${driver.experienceYears} năm KN</span>
                             </div>
                         </div>
                     </div>
 
-                    <div class="p-3 rounded-3 small" style="background: var(--eco-bg); border: 1px solid var(--border-soft);">
-                        <div class="fw-bold mb-2" style="color: var(--eco-dark);">
-                            <i class="ri-calendar-event-line text-success me-1"></i>Lịch trình bận đã đặt của <c:out value="${driver.shortName}" />
+                    <c:if test="${not feasibility.feasible}">
+                        <div class="alert alert-warning py-2 px-3 small rounded-3 mt-3 mb-0">
+                            <i class="ri-time-line me-1"></i><c:out value="${feasibility.reason}" />
+                            Vui lòng chọn giờ đón từ <strong>${feasibility.nextAvailableFormatted}</strong> trở đi.
                         </div>
-                        <c:choose>
-                            <c:when test="${empty busySlots}">
-                                <div class="text-success">Hiện chưa có lịch trùng — tài xế đang rảnh hoàn toàn.</div>
-                            </c:when>
-                            <c:otherwise>
-                                <div class="d-flex flex-wrap gap-2">
-                                    <c:forEach var="slot" items="${busySlots}">
-                                        <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2">
-                                            <i class="ri-time-fill me-1"></i>Đã kín: <c:out value="${slot.slotRangeText}" /> (<c:out value="${slot.tripTypeLabel}" />)
-                                        </span>
-                                    </c:forEach>
-                                </div>
-                                <div class="text-secondary mt-2" style="font-size: 0.74rem;">
-                                    Khung giờ trên đã bao gồm thời gian di chuyển dự kiến + thời gian đệm quay đầu/sạc pin (30–60 phút).
-                                </div>
-                            </c:otherwise>
-                        </c:choose>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- CỘT PHẢI: TỰ ĐỘNG LẤY VỊ TRÍ, TÍNH KM BẰNG MAP API & ĐẶT ĐÍCH DANH -->
-        <div class="col-lg-5">
-            <div class="bg-white border rounded-4 p-4 shadow-sm" style="border-color: var(--border-soft) !important;">
-                <h5 class="fw-bold pb-3 mb-3 border-bottom" style="color: var(--eco-dark); border-color: var(--border-soft) !important;">
-                    Đặt đích danh <c:out value="${driver.shortName}" />
-                </h5>
-
-                <div class="p-3 rounded-3 small mb-3"
-                     style="background: ${feasibility.feasible ? '#F0FDF4' : '#FEF2F2'}; border: 1px solid ${feasibility.feasible ? '#BBF7D0' : '#FECACA'};">
-                    <div class="fw-bold ${feasibility.feasible ? 'text-success' : 'text-danger'} mb-1">
-                        <i class="ri-${feasibility.feasible ? 'checkbox-circle-fill' : 'error-warning-fill'} me-1"></i>
-                        ${feasibility.feasible ? 'Lịch trình khả thi — Có thể đặt ngay' : 'Lịch trình không khả thi'}
-                    </div>
-                    <div class="text-secondary" style="font-size: 0.78rem;"><c:out value="${feasibility.reason}" /></div>
+                    </c:if>
                 </div>
 
-                <form action="${ctx}/ride/detail" method="post" id="directRideForm" class="d-grid gap-3"
-                      data-confirm-title="Xác nhận đặt đích danh ${driver.shortName}"
-                      data-confirm-msg="Bạn chắc chắn muốn đặt chuyến với tài xế này?"
-                      data-confirm-btn="Đồng ý đặt chuyến">
-                    <input type="hidden" name="driverId" value="${driver.id}">
-                    <!-- KM TÍNH TỰ ĐỘNG TỪ MAP API, KHÔNG CẦN NHẬP TAY -->
-                    <input type="hidden" name="distanceKm" id="drKm" value="${selectedKm}">
+                <!-- 2. THÔNG TIN HÀNH TRÌNH -->
+                <div class="bg-white border rounded-4 p-4 shadow-sm" style="border-color: var(--border-soft) !important;">
+                    <h6 class="fw-bold mb-3" style="color: var(--eco-dark);">
+                        <i class="ri-map-pin-range-line text-success me-2"></i>1. Thông tin hành trình
+                    </h6>
 
-                    <div class="row g-2">
-                        <div class="col-6 eco-input-group">
-                            <label>Loại chuyến *</label>
-                            <select name="tripType" id="drTripType" class="form-select">
+                    <div class="row g-3">
+                        <div class="col-md-4 eco-input-group">
+                            <label>Loại chuyến</label>
+                            <select name="tripType" id="rdTripType" class="form-select">
                                 <option value="ONE_WAY" ${selectedTripType == 'ONE_WAY' ? 'selected' : ''}>Một chiều</option>
-                                <option value="ROUND_TRIP" ${selectedTripType == 'ROUND_TRIP' ? 'selected' : ''}>Khứ hồi (-15%)</option>
+                                <option value="ROUND_TRIP" ${selectedTripType == 'ROUND_TRIP' ? 'selected' : ''}>Khứ hồi (-15% lượt về)</option>
                                 <option value="AIRPORT" ${selectedTripType == 'AIRPORT' ? 'selected' : ''}>Đưa đón sân bay</option>
                             </select>
                         </div>
-                        <div class="col-6 eco-input-group">
-                            <label>Thời gian đón *</label>
-                            <input type="datetime-local" name="pickupTime" id="drTime" class="form-control" value="${selectedTimeISO}" required>
+                        <div class="col-md-4 eco-input-group">
+                            <label>Quãng đường ước tính (km)</label>
+                            <input type="number" name="distanceKm" id="rdDistanceKm" class="form-control"
+                                   value="${selectedKm}" min="2" max="500" required>
+                        </div>
+                        <div class="col-md-4 eco-input-group">
+                            <label>Thời gian đón</label>
+                            <input type="datetime-local" name="pickupTime" id="rdPickupTime" class="form-control"
+                                   value="${selectedTimeISO}" required>
+                        </div>
+
+                        <div class="col-md-6 eco-input-group">
+                            <label>Điểm đón</label>
+                            <input type="text" name="pickupAddress" id="rdPickupAddress" class="form-control"
+                                   placeholder="Số nhà, tên đường, sân bay..." required>
+                        </div>
+                        <div class="col-md-6 eco-input-group">
+                            <label>Điểm đến</label>
+                            <input type="text" name="dropoffAddress" id="rdDropoffAddress" class="form-control"
+                                   placeholder="Địa chỉ trả khách..." required>
+                        </div>
+
+                        <div class="col-12 eco-input-group">
+                            <label>Ghi chú cho tài xế</label>
+                            <input type="text" name="note" id="rdNote" class="form-control"
+                                   placeholder="VD: Có hành lý, đón tại sảnh...">
                         </div>
                     </div>
+                </div>
 
-                    <!-- ĐIỂM ĐÓN + NÚT LẤY VỊ TRÍ HIỆN TẠI NGAY KẾ BÊN -->
-                    <div class="eco-input-group">
-                        <label>Điểm đón tại <c:out value="${driver.provinceName}" /> (có thể bổ sung số nhà/hẻm) *</label>
-                        <div class="input-group">
-                            <input type="text" name="pickupAddress" id="drPickup" class="form-control"
-                                   placeholder="Nhập hoặc bấm vị trí hiện tại..." required>
-                            <button type="button" id="btnLocateMe" class="btn btn-eco-outline px-3 text-nowrap"
-                                    title="Lấy vị trí GPS hiện tại của bạn">
-                                <i class="ri-crosshair-2-line me-1"></i>Vị trí của tôi
-                            </button>
+                <!-- 3. PHƯƠNG THỨC THANH TOÁN & VOUCHER -->
+                <div class="bg-white border rounded-4 p-4 shadow-sm" style="border-color: var(--border-soft) !important;">
+                    <h6 class="fw-bold mb-3" style="color: var(--eco-dark);">
+                        <i class="ri-secure-payment-line text-success me-2"></i>2. Phương thức thanh toán
+                    </h6>
+
+                    <div class="d-grid gap-2 mb-3">
+                        <label class="p-3 rounded-3 border d-flex justify-content-between align-items-center gap-3 ride-pay-opt"
+                               data-method="BANK" style="cursor: pointer;">
+                            <div class="d-flex align-items-center gap-3">
+                                <input class="form-check-input mt-0" type="radio" name="paymentMethod" value="BANK" checked>
+                                <div>
+                                    <div class="fw-bold text-dark">
+                                        <i class="ri-qr-code-line me-1" style="color: #a50064;"></i>Thanh toán QR MoMo
+                                    </div>
+                                    <div class="small text-secondary">Quét mã QR MoMo hoặc thanh toán qua thẻ liên kết</div>
+                                </div>
+                            </div>
+                            <span class="badge rounded-pill" style="background: #fdf2f8; color: #a50064;">QR MoMo</span>
+                        </label>
+
+                        <label class="p-3 rounded-3 border d-flex justify-content-between align-items-center gap-3 ride-pay-opt"
+                               data-method="ZALOPAY" style="cursor: pointer;">
+                            <div class="d-flex align-items-center gap-3">
+                                <input class="form-check-input mt-0" type="radio" name="paymentMethod" value="ZALOPAY">
+                                <div>
+                                    <div class="fw-bold text-dark">
+                                        <i class="ri-qr-scan-2-line text-primary me-1"></i>Thanh toán QR ZaloPay
+                                    </div>
+                                    <div class="small text-secondary">Quét mã QR ZaloPay hoặc cổng thanh toán trực tuyến</div>
+                                </div>
+                            </div>
+                            <span class="badge bg-primary-subtle text-primary rounded-pill">QR ZaloPay</span>
+                        </label>
+
+                        <label class="p-3 rounded-3 border d-flex justify-content-between align-items-center gap-3 ride-pay-opt"
+                               data-method="WALLET" style="cursor: pointer;">
+                            <div class="d-flex align-items-center gap-3">
+                                <input class="form-check-input mt-0" type="radio" name="paymentMethod" value="WALLET">
+                                <div>
+                                    <div class="fw-bold text-dark"><i class="ri-wallet-3-fill text-success me-1"></i>Ví điện tử XanhDi</div>
+                                    <div class="small text-secondary">
+                                        <c:choose>
+                                            <c:when test="${not empty sessionScope.currentUser}">
+                                                Số dư khả dụng: <strong class="text-success"><fmt:formatNumber value="${walletBalance}" type="number" groupingUsed="true" />đ</strong>
+                                            </c:when>
+                                            <c:otherwise>Đăng nhập để sử dụng số dư Ví XanhDi</c:otherwise>
+                                        </c:choose>
+                                    </div>
+                                </div>
+                            </div>
+                            <span class="badge bg-success-subtle text-success rounded-pill">Ví XanhDi</span>
+                        </label>
+
+                        <label class="p-3 rounded-3 border d-flex justify-content-between align-items-center gap-3 ride-pay-opt"
+                               data-method="CASH" style="cursor: pointer;">
+                            <div class="d-flex align-items-center gap-3">
+                                <input class="form-check-input mt-0" type="radio" name="paymentMethod" value="CASH">
+                                <div>
+                                    <div class="fw-bold text-dark"><i class="ri-money-dollar-circle-line text-secondary me-1"></i>Tiền mặt khi kết thúc chuyến</div>
+                                    <div class="small text-secondary">Thanh toán trực tiếp cho tài xế sau khi hoàn thành chuyến</div>
+                                </div>
+                            </div>
+                        </label>
+                    </div>
+
+                    <!-- MÃ ƯU ĐÃI (ẨN KHI CHỌN TIỀN MẶT) -->
+                    <div id="rdVoucherSection" class="pt-3 border-top" style="border-color: var(--border-soft) !important;">
+                        <label class="small fw-semibold mb-2 d-block">Mã ưu đãi</label>
+                        <div class="input-group mb-2">
+                            <input type="text" name="voucherCode" id="rdVoucherInput" class="form-control text-uppercase"
+                                   placeholder="Nhập mã ưu đãi ngay...">
+                            <button type="button" id="rdApplyVoucherBtn" class="btn btn-eco-outline">Áp dụng</button>
+                            <button type="button" id="rdClearVoucherBtn" class="btn btn-outline-secondary">Gỡ</button>
                         </div>
-                        <div id="locateStatus" class="small text-secondary mt-1" style="font-size: 0.74rem;"></div>
-                    </div>
+                        <div id="rdVoucherMsg" class="small text-secondary mb-2">Không sử dụng voucher.</div>
 
-                    <!-- ĐIỂM ĐẾN -->
-                    <div class="eco-input-group">
-                        <label>Điểm đến *</label>
-                        <input type="text" name="dropoffAddress" id="drDropoff" class="form-control"
-                               placeholder="VD: Sân bay Phú Bài / 45 Trần Phú, Huế" required>
-                        <div id="routeApiStatus" class="small text-secondary mt-1" style="font-size: 0.74rem;">
-                            Quãng đường (km) sẽ tự động tính qua bản đồ khi nhập đủ điểm đón &amp; điểm đến.
-                        </div>
-                    </div>
-
-                    <div class="eco-input-group">
-                        <label>Ghi chú cho tài xế</label>
-                        <input type="text" name="note" class="form-control" placeholder="VD: Có 2 vali, cần xuất hóa đơn...">
-                    </div>
-
-                    <div class="eco-input-group">
-                        <label>Phương thức thanh toán *</label>
-                        <select name="paymentMethod" id="drPayMethod" class="form-select">
-                            <option value="WALLET">Ví XanhDi (Số dư: <fmt:formatNumber value="${walletBalance != null ? walletBalance : 0}" type="number" groupingUsed="true" />đ)</option>
-                            <option value="BANK">Chuyển khoản Ngân hàng / VietQR</option>
-                            <option value="CASH">Tiền mặt trực tiếp cho tài xế</option>
-                        </select>
-                    </div>
-
-                    <div id="drVoucherWrap" class="eco-input-group">
-                        <label>Mã giảm giá (Voucher theo phương thức)</label>
-                        <div class="input-group input-group-sm">
-                            <input type="text" name="voucherCode" id="drVoucherInput" class="form-control text-uppercase" placeholder="VD: VIXANH50 hoặc VIETQR30">
-                            <button type="button" id="drApplyV" class="btn btn-eco">Áp dụng</button>
-                        </div>
-                        <div id="drVoucherMsg" class="small text-secondary mt-1"></div>
-                        <div class="d-flex flex-wrap gap-1 mt-1">
+                        <div class="d-flex flex-wrap gap-2">
                             <c:forEach var="v" items="${vouchers}">
-                                <button type="button" class="btn btn-eco-outline btn-sm py-0 px-2 dr-v-chip" style="font-size: 0.72rem;"
-                                        data-channel="${v.paymentChannel}" data-code="${v.code}"
-                                        data-type="${v.discountType}" data-val="${v.value}"
-                                        data-max="${v.maxDiscount}" data-min="${v.minOrderAmount}">${v.code}</button>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary rounded-pill rd-voucher-chip"
+                                        data-channel="${v.paymentChannel}"
+                                        data-code="${v.code}"
+                                        data-type="${v.discountType}"
+                                        data-val="${v.value}"
+                                        data-max="${v.maxDiscount}"
+                                        data-min="${v.minOrderAmount}">
+                                    <i class="ri-coupon-3-line me-1"></i>${v.code} • ${v.title}
+                                </button>
                             </c:forEach>
                         </div>
                     </div>
+                </div>
+            </div>
 
-                    <!-- TÓM TẮT GIÁ + KM TỰ ĐỘNG -->
-                    <div class="p-3 rounded-3 small" style="background: var(--eco-mint); border: 1px solid #C2F0DC;">
-                        <div class="d-flex justify-content-between mb-1">
-                            <span>Quãng đường Map API:</span>
-                            <strong><span id="drSumKm">${selectedKm}</span> km <span id="drSumMins" class="text-secondary fw-normal"></span></strong>
+            <!-- CỘT PHẢI -->
+            <div class="col-lg-5">
+                <div class="bg-white border rounded-4 p-4 shadow-sm sticky-top" style="top: 88px; border-color: var(--border-soft) !important;">
+                    <h5 class="fw-bold pb-3 mb-3 border-bottom" style="color: var(--eco-dark); border-color: var(--border-soft) !important;">
+                        Chi tiết cước chuyến
+                    </h5>
+
+                    <div class="d-grid gap-2 small mb-3">
+                        <div class="d-flex justify-content-between">
+                            <span class="text-secondary">Cước cơ bản (<span id="sumKmText">${selectedKm}</span> km):</span>
+                            <strong id="sumBaseFare"><fmt:formatNumber value="${fare.baseFare}" type="number" groupingUsed="true" />đ</strong>
                         </div>
-                        <div class="d-flex justify-content-between mb-1">
-                            <span>Cước gốc:</span>
-                            <strong id="drSumBase"><fmt:formatNumber value="${fare.baseFare}" type="number" groupingUsed="true" />đ</strong>
-                        </div>
-                        <div class="d-flex justify-content-between mb-1 text-success">
+                        <div class="d-flex justify-content-between text-success">
                             <span>Ưu đãi xe điện EV:</span>
-                            <strong id="drSumEv">-<fmt:formatNumber value="${fare.evDiscount}" type="number" groupingUsed="true" />đ</strong>
+                            <strong id="sumEvDiscount">-<fmt:formatNumber value="${fare.evDiscount}" type="number" groupingUsed="true" />đ</strong>
                         </div>
-                        <div class="d-flex justify-content-between mb-1 text-success">
-                            <span>Voucher XanhDi trợ giá:</span>
-                            <strong id="drSumVoucher">-0đ</strong>
-                        </div>
-                        <div class="d-flex justify-content-between pt-2 border-top fw-bold" style="border-color: #b7e6d1 !important;">
-                            <span>Tổng thanh toán:</span>
-                            <strong class="fs-5 text-success" id="drSumTotal"><fmt:formatNumber value="${fare.subtotalBeforeVoucher}" type="number" groupingUsed="true" />đ</strong>
+                        <div class="d-flex justify-content-between text-success">
+                            <span>Giảm giá Voucher:</span>
+                            <strong id="sumVoucherDiscount">-0đ</strong>
                         </div>
                     </div>
 
+                    <div class="p-3 rounded-3 mb-3" style="background: var(--eco-mint); border: 1px solid #C2F0DC;">
+                        <div class="d-flex justify-content-between align-items-baseline">
+                            <span class="fw-bold text-dark">Tổng thanh toán:</span>
+                            <strong class="fs-4 text-success" id="sumFinalFare"><fmt:formatNumber value="${fare.subtotalBeforeVoucher}" type="number" groupingUsed="true" />đ</strong>
+                        </div>
+                        <div class="small text-secondary mt-1" id="sumPayHint">
+                            Thanh toán trực tuyến an toàn qua mã QR MoMo.
+                        </div>
+                    </div>
+
+                    <div id="rdWalletWarn" class="alert alert-warning py-2 px-3 small rounded-3 mb-3 d-none">
+                        Số dư Ví XanhDi chưa đủ. <a href="${ctx}/wallet" class="fw-semibold text-decoration-none">Nạp thêm vào ví</a> hoặc chọn phương thức khác.
+                    </div>
+
                     <c:choose>
-                        <c:when test="${not isLoggedIn}">
-                            <a href="${ctx}/login" class="btn btn-eco w-100 py-2">Đăng nhập để đặt tài xế</a>
+                        <c:when test="${empty sessionScope.currentUser}">
+                            <a href="${ctx}/login" class="btn btn-eco w-100 py-2 fw-semibold" style="height: 48px;">
+                                <i class="ri-login-circle-line me-1"></i>Đăng nhập để đặt xe
+                            </a>
                         </c:when>
                         <c:when test="${isSelfDriver}">
-                            <button type="button" class="btn btn-secondary w-100 py-2" disabled>Không thể tự đặt tài khoản của mình</button>
+                            <button type="button" class="btn btn-secondary w-100 py-2" disabled>
+                                Không thể tự đặt chuyến của chính mình
+                            </button>
                         </c:when>
                         <c:otherwise>
-                            <button type="submit" id="drSubmitBtn" class="btn btn-eco w-100 py-2" style="height: 46px;">
-                                <i class="ri-check-double-line me-1"></i>Xác nhận đặt đích danh <c:out value="${driver.shortName}" />
+                            <button type="button" id="rdSubmitBtn" class="btn btn-eco w-100 py-2 fw-semibold" style="height: 48px;">
+                                <i class="ri-qr-code-line me-1"></i>Thanh toán qua QR MoMo
                             </button>
                         </c:otherwise>
                     </c:choose>
-                </form>
+
+                    <div class="small text-secondary mt-3" style="font-size: 0.76rem; line-height: 1.5;">
+                        <i class="ri-shield-check-line text-success me-1"></i>
+                        Hoàn tiền 100% nếu hủy trước khi tài xế nhận hoặc tài xế hủy chuyến.
+                    </div>
+                </div>
             </div>
         </div>
-    </div>
+    </form>
 </main>
 
 <script>
-    (function initDirectRideWithMapApi() {
-        const vehicleClass = '${driver.vehicleClass}';
-        const walletBalance = Number('${walletBalance != null ? walletBalance : 0}') || 0;
+(function () {
+    const vehicleClass = "${driver.vehicleClass}";
+    const driverId = "${driver.id}";
+    const isLoggedIn = ${not empty sessionScope.currentUser ? 'true' : 'false'};
+    const walletBalance = Number("${walletBalance != null ? walletBalance : 0}") || 0;
 
-        const form = document.getElementById('directRideForm');
-        const tripEl = document.getElementById('drTripType');
-        const kmInput = document.getElementById('drKm');
-        const pickupEl = document.getElementById('drPickup');
-        const dropoffEl = document.getElementById('drDropoff');
-        const btnLocate = document.getElementById('btnLocateMe');
-        const locateStatus = document.getElementById('locateStatus');
-        const routeStatus = document.getElementById('routeApiStatus');
-        const payEl = document.getElementById('drPayMethod');
-        const vWrap = document.getElementById('drVoucherWrap');
-        const vInput = document.getElementById('drVoucherInput');
-        const vMsg = document.getElementById('drVoucherMsg');
-        const chips = document.querySelectorAll('.dr-v-chip');
-        const submitBtn = document.getElementById('drSubmitBtn');
+    const form = document.getElementById("rideBookingForm");
+    const tripTypeEl = document.getElementById("rdTripType");
+    const kmEl = document.getElementById("rdDistanceKm");
+    const pickupTimeEl = document.getElementById("rdPickupTime");
+    const pickupAddrEl = document.getElementById("rdPickupAddress");
+    const dropoffAddrEl = document.getElementById("rdDropoffAddress");
+    const noteEl = document.getElementById("rdNote");
 
-        let pickupCoords = null;
-        let dropoffCoords = null;
-        let routeTimer = null;
-        let lastRouteMins = null;
+    const voucherSection = document.getElementById("rdVoucherSection");
+    const voucherInput = document.getElementById("rdVoucherInput");
+    const voucherMsg = document.getElementById("rdVoucherMsg");
+    const walletWarn = document.getElementById("rdWalletWarn");
+    const submitBtn = document.getElementById("rdSubmitBtn");
 
-        function recalc() {
-            const km = Math.max(2, Number(kmInput.value) || 2);
-            const trip = tripEl.value;
-            const pay = payEl.value;
+    let activeVoucherCode = "";
+    let showVoucherFeedback = false;
 
-            vWrap.classList.toggle('d-none', pay === 'CASH');
-            chips.forEach(c => c.classList.toggle('d-none', c.dataset.channel !== pay));
+    function fmt(n) {
+        return Math.max(0, Math.round(n)).toLocaleString("vi-VN") + "đ";
+    }
 
-            let openFee = 25000, perKm = 17000, isEV = false, cap = 0;
-            if (vehicleClass === 'EV_4') { openFee = 20000; perKm = 13000; isEV = true; cap = 300000; }
-            else if (vehicleClass === 'EV_7') { openFee = 25000; perKm = 16000; isEV = true; cap = 400000; }
+    function getMethod() {
+        const r = document.querySelector('input[name="paymentMethod"]:checked');
+        return r ? r.value : "BANK";
+    }
 
-            let base = openFee + km * perKm;
-            if (trip === 'ROUND_TRIP') base = Math.round(base * 1.85);
-            else if (trip === 'AIRPORT') base += 30000;
+    function isQrMethod(method) {
+        return method === "BANK" || method === "ZALOPAY";
+    }
 
-            const evDiscount = isEV ? Math.min(Math.round(base * 0.15), cap) : 0;
-            const subtotal = Math.max(0, base - evDiscount);
+    function calcFareClient(tripType, km) {
+        const dist = Math.max(2, parseInt(km, 10) || 2);
+        let openFee = 25000, perKm = 17000, isEV = false, evCap = 0;
+        if (vehicleClass === "EV_4" || vehicleClass === "EV_5") {
+            openFee = 20000; perKm = 13000; isEV = true; evCap = 300000;
+        } else if (vehicleClass === "EV_7") {
+            openFee = 25000; perKm = 16000; isEV = true; evCap = 400000;
+        }
+        let raw = openFee + dist * perKm;
+        if (tripType === "ROUND_TRIP") raw = Math.round(raw * 1.85);
+        else if (tripType === "AIRPORT") raw += 30000;
 
-            let vDiscount = 0;
-            const code = (vInput.value || '').trim().toUpperCase();
-            if (pay === 'CASH') {
-                vInput.value = '';
-                vMsg.textContent = '';
-            } else if (code) {
-                const chip = Array.from(chips).find(c => c.dataset.code === code);
-                if (!chip || chip.dataset.channel !== pay) {
-                    vMsg.className = 'small text-danger mt-1';
-                    vMsg.textContent = 'Mã không hợp lệ với phương thức thanh toán hiện tại.';
-                } else if (subtotal < Number(chip.dataset.min)) {
-                    vMsg.className = 'small text-danger mt-1';
-                    vMsg.textContent = 'Đơn chưa đạt mức tối thiểu ' + Number(chip.dataset.min).toLocaleString('vi-VN') + 'đ.';
-                } else {
-                    const rawD = chip.dataset.type === 'PERCENT'
-                        ? Math.min(Math.round(subtotal * (Number(chip.dataset.val) / 100)), Number(chip.dataset.max))
-                        : Number(chip.dataset.val);
-                    vDiscount = Math.min(rawD, Math.max(0, Math.round(base * 0.50) - evDiscount), subtotal);
-                    vMsg.className = 'small text-success fw-semibold mt-1';
-                    vMsg.textContent = 'Đã áp dụng ' + code + ' (-' + vDiscount.toLocaleString('vi-VN') + 'đ).';
-                }
+        const evDiscount = isEV ? Math.min(Math.round(raw * 0.15), evCap) : 0;
+        const subtotal = Math.max(0, raw - evDiscount);
+        return { dist, baseFare: raw, evDiscount, subtotal };
+    }
+
+    function calcVoucher(method, subtotal) {
+        const chips = Array.from(document.querySelectorAll(".rd-voucher-chip"));
+        const code = (activeVoucherCode || "").trim().toUpperCase();
+        const effectiveChannel = isQrMethod(method) ? "BANK" : method;
+
+        chips.forEach(function (ch) {
+            const matchChannel = ch.dataset.channel === effectiveChannel;
+            ch.classList.toggle("d-none", !matchChannel);
+            const active = Boolean(code && ch.dataset.code === code && matchChannel);
+            ch.classList.toggle("btn-success", active);
+            ch.classList.toggle("btn-outline-secondary", !active);
+        });
+
+        // Không có voucher: trả 0đ và giữ thông báo trung lập, không báo lỗi
+        if (method === "CASH" || !code) {
+            voucherMsg.className = "small text-secondary mb-2";
+            voucherMsg.textContent = "Không sử dụng voucher.";
+            return 0;
+        }
+
+        const matched = chips.find(function (c) { return c.dataset.code === code; });
+        if (!matched) {
+            if (showVoucherFeedback) {
+                voucherMsg.className = "small text-danger mb-2";
+                voucherMsg.textContent = "Không tìm thấy mã ưu đãi " + code + ".";
             } else {
-                vMsg.textContent = '';
+                voucherMsg.className = "small text-secondary mb-2";
+                voucherMsg.textContent = "Nhấn Áp dụng để kiểm tra mã " + code + ".";
             }
-
-            const total = Math.max(0, subtotal - vDiscount);
-            document.getElementById('drSumKm').textContent = km;
-            document.getElementById('drSumMins').textContent = lastRouteMins ? '(~' + lastRouteMins + ' phút chạy)' : '';
-            document.getElementById('drSumBase').textContent = base.toLocaleString('vi-VN') + 'đ';
-            document.getElementById('drSumEv').textContent = '-' + evDiscount.toLocaleString('vi-VN') + 'đ';
-            document.getElementById('drSumVoucher').textContent = '-' + vDiscount.toLocaleString('vi-VN') + 'đ';
-            document.getElementById('drSumTotal').textContent = total.toLocaleString('vi-VN') + 'đ';
-
-            if (submitBtn) {
-                const lack = (pay === 'WALLET' && walletBalance < total);
-                submitBtn.disabled = lack;
-                submitBtn.textContent = lack
-                    ? 'Số dư Ví chính không đủ'
-                    : 'Xác nhận đặt đích danh ${driver.shortName} (' + km + 'km • ' + total.toLocaleString('vi-VN') + 'đ)';
-            }
-
-            form.dataset.confirmMsg = 'Xác nhận đặt đích danh ${driver.shortName} (${driver.vehicleName}) quãng đường '
-                + km + 'km, tổng cước ' + total.toLocaleString('vi-VN') + 'đ?';
+            return 0;
         }
 
-        async function geocodeAddress(query) {
-            const url = 'https://nominatim.openstreetmap.org/search?format=json&countrycodes=vn&limit=1&q='
-                      + encodeURIComponent(query);
-            const res = await fetch(url, { headers: { 'Accept-Language': 'vi' } });
-            if (!res.ok) return null;
-            const data = await res.json();
-            if (!Array.isArray(data) || !data.length) return null;
-            return {
-                lat: parseFloat(data[0].lat),
-                lon: parseFloat(data[0].lon),
-                displayName: data[0].display_name
-            };
-        }
-
-        async function calculateRouteKm() {
-            const pText = pickupEl.value.trim();
-            const dText = dropoffEl.value.trim();
-            if (pText.length < 3 || dText.length < 3) return;
-
-            routeStatus.className = 'small text-secondary mt-1';
-            routeStatus.innerHTML = '<i class="ri-loader-4-line me-1"></i>Đang tính quãng đường qua Map API...';
-
-            try {
-                const origin = pickupCoords || await geocodeAddress(pText);
-                const dest = dropoffCoords || await geocodeAddress(dText);
-
-                if (origin && dest) {
-                    const osrmUrl = 'https://router.project-osrm.org/route/v1/driving/'
-                                  + origin.lon + ',' + origin.lat + ';' + dest.lon + ',' + dest.lat
-                                  + '?overview=false';
-                    const rRes = await fetch(osrmUrl);
-                    if (rRes.ok) {
-                        const rData = await rRes.json();
-                        if (rData.routes && rData.routes.length > 0) {
-                            const km = Math.max(2, Math.round(rData.routes[0].distance / 1000));
-                            lastRouteMins = Math.max(5, Math.round(rData.routes[0].duration / 60));
-                            kmInput.value = km;
-                            routeStatus.className = 'small text-success fw-semibold mt-1';
-                            routeStatus.innerHTML = '<i class="ri-route-line me-1"></i>Map API: ' + km + ' km (~' + lastRouteMins + ' phút di chuyển)';
-                            recalc();
-                            return;
-                        }
-                    }
-                }
-
-                // Dự phòng thông minh nếu địa chỉ nhập tự do chưa tra cứu được tọa độ
-                const combined = (pText + ' ' + dText).toLowerCase();
-                let fallbackKm = 18;
-                if (combined.includes('sân bay')) fallbackKm = 22;
-                else if (combined.includes('đà nẵng') && combined.includes('huế')) fallbackKm = 95;
-                else if (combined.includes('hội an')) fallbackKm = 32;
-                else fallbackKm = Math.max(5, Math.min(120, Math.round((pText.length + dText.length) * 0.6)));
-
-                lastRouteMins = Math.round((fallbackKm / 40) * 60);
-                kmInput.value = fallbackKm;
-                routeStatus.className = 'small text-secondary mt-1';
-                routeStatus.innerHTML = '<i class="ri-map-pin-2-line me-1"></i>Ước tính quãng đường: ~' + fallbackKm + ' km (bạn vẫn có thể chỉnh thêm số nhà/hẻm)';
-                recalc();
-            } catch (err) {
-                routeStatus.className = 'small text-secondary mt-1';
-                routeStatus.textContent = 'Đang dùng ước lượng quãng đường mặc định cho lộ trình.';
-                recalc();
+        if (matched.dataset.channel !== effectiveChannel) {
+            if (showVoucherFeedback) {
+                voucherMsg.className = "small text-warning-emphasis mb-2";
+                voucherMsg.textContent = "Mã " + code + " không áp dụng cho phương thức này (có thể đặt không cần voucher).";
+            } else {
+                voucherMsg.className = "small text-secondary mb-2";
+                voucherMsg.textContent = "Nhấn Áp dụng để dùng mã " + code + ".";
             }
+            return 0;
         }
 
-        function scheduleRouteCalc() {
-            clearTimeout(routeTimer);
-            routeTimer = setTimeout(calculateRouteKm, 550);
-        }
-
-        btnLocate.addEventListener('click', function () {
-            if (!navigator.geolocation) {
-                locateStatus.className = 'small text-danger mt-1';
-                locateStatus.textContent = 'Trình duyệt không hỗ trợ định vị GPS.';
-                return;
+        const minOrder = Number(matched.dataset.min) || 0;
+        if (subtotal < minOrder) {
+            if (showVoucherFeedback) {
+                voucherMsg.className = "small text-warning-emphasis mb-2";
+                voucherMsg.textContent = "Chuyến tối thiểu " + fmt(minOrder) + " mới áp dụng được mã " + code + ".";
+            } else {
+                voucherMsg.className = "small text-secondary mb-2";
+                voucherMsg.textContent = "Nhấn Áp dụng để kiểm tra mã " + code + ".";
             }
-            locateStatus.className = 'small text-secondary mt-1';
-            locateStatus.innerHTML = '<i class="ri-loader-4-line me-1"></i>Đang lấy vị trí hiện tại của bạn...';
+            return 0;
+        }
 
-            navigator.geolocation.getCurrentPosition(async function (pos) {
-                const lat = pos.coords.latitude;
-                const lon = pos.coords.longitude;
-                pickupCoords = { lat: lat, lon: lon };
+        const val = Number(matched.dataset.val) || 0;
+        const maxD = Number(matched.dataset.max) || subtotal;
+        let disc = matched.dataset.type === "PERCENT" ? Math.round(subtotal * val / 100) : val;
+        if (maxD > 0) disc = Math.min(disc, maxD);
+        disc = Math.min(disc, subtotal);
 
-                try {
-                    const revUrl = 'https://nominatim.openstreetmap.org/reverse?format=json&lat='
-                                 + lat + '&lon=' + lon + '&zoom=18&addressdetails=1';
-                    const res = await fetch(revUrl, { headers: { 'Accept-Language': 'vi' } });
-                    if (res.ok) {
-                        const data = await res.json();
-                        const addr = data.display_name || ('Vị trí GPS (' + lat.toFixed(5) + ', ' + lon.toFixed(5) + ')');
-                        pickupEl.value = addr;
-                        locateStatus.className = 'small text-success fw-semibold mt-1';
-                        locateStatus.innerHTML = '<i class="ri-checkbox-circle-fill me-1"></i>Đã lấy vị trí hiện tại — bạn có thể thêm số nhà/hẻm cụ thể.';
-                    }
-                } catch (e) {
-                    pickupEl.value = 'Vị trí GPS (' + lat.toFixed(5) + ', ' + lon.toFixed(5) + ')';
-                    locateStatus.className = 'small text-success mt-1';
-                    locateStatus.textContent = 'Đã gắn tọa độ vị trí của bạn.';
-                }
-                scheduleRouteCalc();
-            }, function () {
-                locateStatus.className = 'small text-warning-emphasis mt-1';
-                locateStatus.textContent = 'Không lấy được vị trí GPS (hãy cấp quyền vị trí hoặc nhập địa chỉ điểm đón).';
-            }, { enableHighAccuracy: true, timeout: 10000 });
+        voucherMsg.className = "small text-success fw-semibold mb-2";
+        voucherMsg.textContent = "Đã áp dụng mã " + code + " (-" + fmt(disc) + ").";
+        return disc;
+    }
+
+    function refreshUI() {
+        const method = getMethod();
+        const f = calcFareClient(tripTypeEl.value, kmEl.value);
+
+        document.querySelectorAll(".ride-pay-opt").forEach(function (lbl) {
+            const active = lbl.dataset.method === method;
+            lbl.style.borderColor = active ? "var(--eco-primary)" : "var(--border-soft)";
+            lbl.style.background = active ? "#F4FBF7" : "#FFFFFF";
         });
 
-        pickupEl.addEventListener('input', function () {
-            pickupCoords = null;
-            scheduleRouteCalc();
-        });
-        dropoffEl.addEventListener('input', function () {
-            dropoffCoords = null;
-            scheduleRouteCalc();
-        });
+        voucherSection.classList.toggle("d-none", method === "CASH");
+        const vDisc = calcVoucher(method, f.subtotal);
+        if (voucherInput) {
+            voucherInput.value = (vDisc > 0 && activeVoucherCode) ? activeVoucherCode : "";
+        }
 
-        [tripEl, payEl].forEach(el => el.addEventListener('change', recalc));
-        document.getElementById('drApplyV').addEventListener('click', recalc);
-        chips.forEach(c => c.addEventListener('click', () => {
-            vInput.value = c.dataset.code;
-            recalc();
-        }));
+        const finalFare = Math.max(0, f.subtotal - vDisc);
 
-        recalc();
-    })();
+        document.getElementById("sumKmText").textContent = f.dist;
+        document.getElementById("sumBaseFare").textContent = fmt(f.baseFare);
+        document.getElementById("sumEvDiscount").textContent = "-" + fmt(f.evDiscount);
+        document.getElementById("sumVoucherDiscount").textContent = "-" + fmt(vDisc);
+        document.getElementById("sumFinalFare").textContent = fmt(finalFare);
+
+        const hintEl = document.getElementById("sumPayHint");
+        const lackWallet = isLoggedIn && method === "WALLET" && walletBalance < finalFare;
+        walletWarn.classList.toggle("d-none", !lackWallet);
+
+        if (!submitBtn) return;
+        submitBtn.disabled = lackWallet;
+
+        if (method === "BANK") {
+            hintEl.textContent = "Thanh toán trực tuyến an toàn qua mã QR MoMo.";
+            submitBtn.type = "button";
+            submitBtn.innerHTML = '<i class="ri-qr-code-line me-1"></i>Thanh toán qua QR MoMo (' + fmt(finalFare) + ')';
+            delete form.dataset.confirmMsg;
+        } else if (method === "ZALOPAY") {
+            hintEl.textContent = "Thanh toán trực tuyến an toàn qua mã QR ZaloPay.";
+            submitBtn.type = "button";
+            submitBtn.innerHTML = '<i class="ri-qr-scan-2-line me-1"></i>Thanh toán qua QR ZaloPay (' + fmt(finalFare) + ')';
+            delete form.dataset.confirmMsg;
+        } else if (method === "WALLET") {
+            hintEl.textContent = "Thanh toán tức thì bằng số dư Ví XanhDi.";
+            submitBtn.type = "submit";
+            submitBtn.innerHTML = '<i class="ri-wallet-3-line me-1"></i>Thanh toán bằng Ví (' + fmt(finalFare) + ')';
+            form.dataset.confirmMsg = "Xác nhận thanh toán " + fmt(finalFare) + " từ Ví XanhDi cho chuyến xe này?";
+        } else {
+            hintEl.textContent = "Thanh toán tiền mặt trực tiếp cho tài xế sau chuyến đi.";
+            submitBtn.type = "submit";
+            submitBtn.innerHTML = '<i class="ri-checkbox-circle-line me-1"></i>Đặt chuyến ngay (' + fmt(finalFare) + ')';
+            form.dataset.confirmMsg = "Xác nhận đặt chuyến xe và thanh toán tiền mặt " + fmt(finalFare) + " cho tài xế?";
+        }
+    }
+
+    function openRideQr(method) {
+        if (!pickupAddrEl.value.trim() || !dropoffAddrEl.value.trim() || !pickupTimeEl.value) {
+            form.reportValidity();
+            return;
+        }
+        if (typeof window.openXanhDiQrGateway !== "function") {
+            alert("Không thể mở cổng thanh toán. Vui lòng tải lại trang.");
+            return;
+        }
+        const f = calcFareClient(tripTypeEl.value, kmEl.value);
+        const appliedCode = (calcVoucher(method, f.subtotal) > 0 && activeVoucherCode) ? activeVoucherCode : "";
+
+        window.openXanhDiQrGateway({
+            gateway: method === "ZALOPAY" ? "ZALOPAY" : "MOMO",
+            type: "RIDE",
+            driverId: driverId,
+            tripType: tripTypeEl.value,
+            distanceKm: String(f.dist),
+            pickupTime: pickupTimeEl.value,
+            pickupAddress: pickupAddrEl.value.trim(),
+            dropoffAddress: dropoffAddrEl.value.trim(),
+            note: (noteEl.value || "").trim(),
+            voucherCode: appliedCode
+        });
+    }
+
+    if (submitBtn) {
+        submitBtn.addEventListener("click", function () {
+            const m = getMethod();
+            if (isQrMethod(m)) openRideQr(m);
+        });
+    }
+
+    form.addEventListener("submit", function (e) {
+        const m = getMethod();
+        if (isQrMethod(m)) {
+            e.preventDefault();
+            openRideQr(m);
+        }
+    });
+
+    tripTypeEl.addEventListener("change", refreshUI);
+    kmEl.addEventListener("input", refreshUI);
+
+    document.getElementById("rdApplyVoucherBtn").addEventListener("click", function () {
+        activeVoucherCode = (voucherInput.value || "").trim().toUpperCase();
+        showVoucherFeedback = Boolean(activeVoucherCode);
+        refreshUI();
+    });
+
+    voucherInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            activeVoucherCode = (voucherInput.value || "").trim().toUpperCase();
+            showVoucherFeedback = Boolean(activeVoucherCode);
+            refreshUI();
+        }
+    });
+
+    voucherInput.addEventListener("input", function () {
+        if (!voucherInput.value.trim()) {
+            activeVoucherCode = "";
+            showVoucherFeedback = false;
+            refreshUI();
+        }
+    });
+
+    document.getElementById("rdClearVoucherBtn").addEventListener("click", function () {
+        activeVoucherCode = "";
+        showVoucherFeedback = false;
+        voucherInput.value = "";
+        refreshUI();
+    });
+
+    // Đổi phương thức thanh toán chỉ cập nhật theo lựa chọn hiện tại, không tự ép tick lại MoMo
+    document.querySelectorAll('input[name="paymentMethod"]').forEach(function (r) {
+        r.addEventListener("change", function () {
+            showVoucherFeedback = false;
+            refreshUI();
+        });
+    });
+
+    // Chọn chip voucher: chỉ áp mã, không đổi phương thức thanh toán
+    document.querySelectorAll(".rd-voucher-chip").forEach(function (ch) {
+        ch.addEventListener("click", function () {
+            activeVoucherCode = (ch.dataset.code || "").trim().toUpperCase();
+            showVoucherFeedback = Boolean(activeVoucherCode);
+            refreshUI();
+        });
+    });
+
+    refreshUI();
+})();
 </script>
 
 <jsp:include page="/WEB-INF/views/common/footer.jsp" />
