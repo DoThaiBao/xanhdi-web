@@ -56,21 +56,6 @@
                             <span class="badge bg-success-subtle text-success rounded-pill">Voucher Ví</span>
                         </label>
 
-                        <label id="optMomoLabel"
-                               class="p-3 rounded-3 border d-flex justify-content-between align-items-center gap-3"
-                               style="border-color: var(--border-soft) !important; background: #FFFFFF; cursor: pointer;">
-                            <div class="d-flex align-items-center gap-3">
-                                <input class="form-check-input mt-0" type="radio" name="payOption" value="MOMO">
-                                <div>
-                                    <div class="fw-bold text-dark">
-                                        <i class="ri-qr-code-line me-1" style="color: #a50064;"></i>Tạo mã QR MoMo
-                                    </div>
-                                    <div class="small text-secondary">Quét mã QR MoMo hoặc thanh toán qua thẻ liên kết</div>
-                                </div>
-                            </div>
-                            <span class="badge rounded-pill" style="background: #fdf2f8; color: #a50064;">QR MoMo</span>
-                        </label>
-
                         <label id="optZaloPayLabel"
                                class="p-3 rounded-3 border d-flex justify-content-between align-items-center gap-3"
                                style="border-color: var(--border-soft) !important; background: #FFFFFF; cursor: pointer;">
@@ -80,7 +65,7 @@
                                     <div class="fw-bold text-dark">
                                         <i class="ri-qr-scan-2-line text-primary me-1"></i>Tạo mã QR ZaloPay
                                     </div>
-                                    <div class="small text-secondary">Quét mã QR ZaloPay hoặc cổng thanh toán trực tuyến</div>
+                                    <div class="small text-secondary">Quét mã QR ZaloPay hoặc thanh toán trực tuyến</div>
                                 </div>
                             </div>
                             <span class="badge bg-primary-subtle text-primary rounded-pill">QR ZaloPay</span>
@@ -97,8 +82,8 @@
                     </div>
 
                     <div id="qrChannelInfoBox" class="mt-3 p-3 rounded-3 small d-none" style="background: #F8FAFC; border: 1px dashed #94A3B8;">
-                        <div class="fw-bold text-dark mb-1" id="qrChannelTitle">
-                            <i class="ri-qr-code-line me-1"></i>Thanh toán qua mã QR
+                        <div class="fw-bold text-dark mb-1">
+                            <i class="ri-qr-scan-2-line text-primary me-1"></i>Thanh toán qua mã QR ZaloPay
                         </div>
                         <div class="text-secondary">
                             Bấm nút thanh toán ở cột bên phải để khởi tạo mã QR cho số tiền
@@ -140,7 +125,7 @@
                                         <div class="d-flex justify-content-between align-items-center mb-1">
                                             <span class="fw-bold text-success small">${v.code}</span>
                                             <span class="badge bg-light text-secondary border" style="font-size: 0.7rem;">
-                                                ${v.paymentChannel == 'WALLET' ? 'Ví XanhDi' : 'Thanh toán QR'}
+                                                ${v.paymentChannel == 'WALLET' ? 'Ví XanhDi' : 'QR ZaloPay'}
                                             </span>
                                         </div>
                                         <div class="fw-semibold small text-dark">${v.title}</div>
@@ -241,11 +226,9 @@
     const form = document.getElementById("checkoutForm");
     const paymentChannelHidden = document.getElementById("paymentChannelHidden");
     const optWallet = document.getElementById("optWalletLabel");
-    const optMomo = document.getElementById("optMomoLabel");
     const optZaloPay = document.getElementById("optZaloPayLabel");
     const quickTopupBox = document.getElementById("quickTopupBox");
     const qrChannelInfoBox = document.getElementById("qrChannelInfoBox");
-    const qrChannelTitle = document.getElementById("qrChannelTitle");
     const qrPayAmountText = document.getElementById("qrPayAmountText");
     const voucherInput = document.getElementById("voucherInput");
     const applyVoucherBtn = document.getElementById("applyVoucherBtn");
@@ -264,17 +247,13 @@
         return checked ? checked.value : "WALLET";
     }
 
-    function isQrOption(opt) {
-        return opt === "MOMO" || opt === "ZALOPAY";
-    }
-
     function fmt(n) {
         return Math.max(0, Math.round(n)).toLocaleString("vi-VN") + "đ";
     }
 
     function calcDiscount(opt) {
         const code = (activeVoucherCode || "").trim().toUpperCase();
-        const effectiveChannel = isQrOption(opt) ? "BANK" : "WALLET";
+        const effectiveChannel = opt === "ZALOPAY" ? "BANK" : "WALLET";
 
         const cards = Array.from(document.querySelectorAll(".voucher-card-wrap"));
         cards.forEach(function (c) {
@@ -286,7 +265,6 @@
             item.style.background = isSelected ? "#F4FBF7" : "#FFFFFF";
         });
 
-        // Khi không nhập / không chọn voucher: giữ 0đ và không báo lỗi
         if (!code) {
             voucherMsg.className = "small mb-3 text-secondary";
             voucherMsg.textContent = "Không áp dụng voucher.";
@@ -309,7 +287,7 @@
             if (showVoucherFeedback) {
                 voucherMsg.className = "small mb-3 text-warning-emphasis";
                 voucherMsg.textContent = "Mã " + code + " chỉ áp dụng cho kênh "
-                    + (matched.dataset.channel === "WALLET" ? "Ví XanhDi" : "Thanh toán QR")
+                    + (matched.dataset.channel === "WALLET" ? "Ví XanhDi" : "QR ZaloPay")
                     + " (bạn vẫn có thể thanh toán bình thường không cần voucher).";
             } else {
                 voucherMsg.className = "small mb-3 text-secondary";
@@ -343,14 +321,14 @@
         return discount;
     }
 
-    function openQrGatewayFor(opt) {
+    function openZaloPayGateway() {
         if (typeof window.openXanhDiQrGateway !== "function") {
-            alert("Không thể mở cổng thanh toán QR. Vui lòng tải lại trang.");
+            alert("Không thể mở cổng thanh toán QR ZaloPay. Vui lòng tải lại trang.");
             return;
         }
-        const appliedCode = (calcDiscount(opt) > 0 && activeVoucherCode) ? activeVoucherCode : "";
+        const appliedCode = (calcDiscount("ZALOPAY") > 0 && activeVoucherCode) ? activeVoucherCode : "";
         window.openXanhDiQrGateway({
-            gateway: opt === "ZALOPAY" ? "ZALOPAY" : "MOMO",
+            gateway: "ZALOPAY",
             type: "CHECKOUT",
             voucherCode: appliedCode
         });
@@ -359,7 +337,6 @@
     function refreshUI() {
         const opt = getSelectedOption();
         const isWallet = opt === "WALLET";
-        const isMomo = opt === "MOMO";
         const isZalo = opt === "ZALOPAY";
 
         if (paymentChannelHidden) {
@@ -369,19 +346,11 @@
         optWallet.style.borderColor = isWallet ? "var(--eco-primary)" : "var(--border-soft)";
         optWallet.style.background = isWallet ? "#F4FBF7" : "#FFFFFF";
 
-        optMomo.style.borderColor = isMomo ? "#a50064" : "var(--border-soft)";
-        optMomo.style.background = isMomo ? "#fdf2f8" : "#FFFFFF";
-
         optZaloPay.style.borderColor = isZalo ? "#0068ff" : "var(--border-soft)";
         optZaloPay.style.background = isZalo ? "#eff6ff" : "#FFFFFF";
 
         if (qrChannelInfoBox) {
             qrChannelInfoBox.classList.toggle("d-none", isWallet);
-            if (!isWallet && qrChannelTitle) {
-                qrChannelTitle.innerHTML = isMomo
-                    ? '<i class="ri-qr-code-line me-1" style="color:#a50064;"></i>Thanh toán qua mã QR MoMo'
-                    : '<i class="ri-qr-scan-2-line text-primary me-1"></i>Thanh toán qua mã QR ZaloPay';
-            }
         }
 
         const discount = calcDiscount(opt);
@@ -410,10 +379,6 @@
             if (form) {
                 form.dataset.confirmMsg = "Xác nhận thanh toán " + fmt(payNow) + " từ Ví XanhDi và xuất hóa đơn?";
             }
-        } else if (isMomo) {
-            confirmPayBtn.type = "button";
-            confirmPayBtn.innerHTML = '<i class="ri-qr-code-line me-1"></i>Tạo mã QR MoMo (' + fmt(payNow) + ')';
-            if (form) delete form.dataset.confirmMsg;
         } else {
             confirmPayBtn.type = "button";
             confirmPayBtn.innerHTML = '<i class="ri-qr-scan-2-line me-1"></i>Tạo mã QR ZaloPay (' + fmt(payNow) + ')';
@@ -423,24 +388,21 @@
 
     if (confirmPayBtn) {
         confirmPayBtn.addEventListener("click", function () {
-            const opt = getSelectedOption();
-            if (isQrOption(opt)) {
-                openQrGatewayFor(opt);
+            if (getSelectedOption() === "ZALOPAY") {
+                openZaloPayGateway();
             }
         });
     }
 
     if (form) {
         form.addEventListener("submit", function (e) {
-            const opt = getSelectedOption();
-            if (isQrOption(opt)) {
+            if (getSelectedOption() === "ZALOPAY") {
                 e.preventDefault();
-                openQrGatewayFor(opt);
+                openZaloPayGateway();
             }
         });
     }
 
-    // Đổi phương thức thanh toán chỉ cập nhật UI theo lựa chọn hiện tại, không tự đổi phương thức khác
     document.querySelectorAll('input[name="payOption"]').forEach(function (r) {
         r.addEventListener("change", function () {
             showVoucherFeedback = false;
@@ -483,7 +445,6 @@
         });
     }
 
-    // Chọn voucher: giữ nguyên phương thức thanh toán đang chọn của người dùng
     document.querySelectorAll(".voucher-card-wrap").forEach(function (card) {
         card.addEventListener("click", function () {
             activeVoucherCode = (card.dataset.code || "").trim().toUpperCase();

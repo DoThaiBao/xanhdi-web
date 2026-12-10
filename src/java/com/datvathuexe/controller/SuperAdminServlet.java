@@ -4,6 +4,7 @@ import com.datvathuexe.model.RentalOrder;
 import com.datvathuexe.model.RideBooking;
 import com.datvathuexe.model.User;
 import com.datvathuexe.util.NotificationStore;
+import com.datvathuexe.util.PlatformRevenueStore;
 import com.datvathuexe.util.RentalStore;
 import com.datvathuexe.util.RideStore;
 import com.datvathuexe.util.SupportStore;
@@ -36,6 +37,9 @@ public class SuperAdminServlet extends HttpServlet {
             response.sendRedirect(ctx + "/home");
             return;
         }
+
+        // Tự động quét & giải ngân các đơn đã đủ 24h trước khi hiển thị báo cáo
+        WalletStore.processAllMaturedHolds();
 
         List<User> allUsers = UserStore.getAll();
         List<RentalOrder> orders = RentalStore.getAllOrders();
@@ -71,6 +75,8 @@ public class SuperAdminServlet extends HttpServlet {
             }
         }
 
+        PlatformRevenueStore.RevenueSummary revSummary = PlatformRevenueStore.getSummary();
+
         request.setAttribute("allUsers", allUsers);
         request.setAttribute("staffCount", staffCount);
         request.setAttribute("suspendedCount", suspendedCount);
@@ -83,6 +89,8 @@ public class SuperAdminServlet extends HttpServlet {
         request.setAttribute("netRevenue", platformFee - voucherSubsidy);
         request.setAttribute("totalEscrow", WalletStore.getTotalSystemEscrow());
         request.setAttribute("totalFeeDebt", WalletStore.getTotalOwnerFeeDebt());
+        request.setAttribute("revSummary", revSummary);
+        request.setAttribute("revenueLedger", PlatformRevenueStore.getRecentLedger(25));
 
         request.getRequestDispatcher("/WEB-INF/views/admin/dashboard.jsp").forward(request, response);
     }
@@ -101,6 +109,18 @@ public class SuperAdminServlet extends HttpServlet {
         }
 
         String action = trim(request.getParameter("action"));
+
+        // 0. Quét giải ngân 24h / Test qua 24h
+        if ("settle24hNow".equals(action)) {
+            int settled = WalletStore.processAllMaturedHolds();
+            response.sendRedirect(ctx + "/admin/dashboard?msg=settled&count=" + settled);
+            return;
+        }
+        if ("demoFastForward24h".equals(action)) {
+            int settled = WalletStore.fastForwardAll24hForDemo();
+            response.sendRedirect(ctx + "/admin/dashboard?msg=demo_settled&count=" + settled);
+            return;
+        }
 
         // 1. Thay đổi vai trò hoặc khóa/mở tài khoản trên toàn hệ thống
         if ("updateUserAccess".equals(action)) {

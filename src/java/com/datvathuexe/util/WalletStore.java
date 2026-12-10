@@ -117,44 +117,73 @@ public class WalletStore {
     }
 
     public static synchronized void processMaturedHolds(int userId) {
-        String selectSql = "SELECT hold_id, order_code, amount, unlock_at FROM wallet_escrow_holds WHERE owner_id = ? AND status = 'HOLDING_24H' AND unlock_at IS NOT NULL AND unlock_at <= NOW()";
+        processMaturedInternal(userId);
+    }
+
+    /** Quét giải ngân 24h cho TOÀN BỘ hệ thống (dùng cho Scheduler chạy ngầm & trang Admin/Operator) */
+    public static synchronized int processAllMaturedHolds() {
+        return processMaturedInternal(null);
+    }
+
+    private static int processMaturedInternal(Integer onlyUserId) {
+        PlatformRevenueStore.ensureTable();
+        String selectSql = (onlyUserId != null)
+                ? "SELECT hold_id, owner_id, order_code, amount FROM wallet_escrow_holds "
+                  + "WHERE owner_id = ? AND status = 'HOLDING_24H' AND unlock_at IS NOT NULL AND unlock_at <= NOW()"
+                : "SELECT hold_id, owner_id, order_code, amount FROM wallet_escrow_holds "
+                  + "WHERE status = 'HOLDING_24H' AND unlock_at IS NOT NULL AND unlock_at <= NOW()";
+
+        int settledCount = 0;
         try (Connection conn = DBConnection.getConnection()) {
-            List<String[]> matured = new ArrayList<>();
+            List<Object[]> matured = new ArrayList<>();
             try (PreparedStatement ps = conn.prepareStatement(selectSql)) {
-                ps.setInt(1, userId);
+                if (onlyUserId != null) ps.setInt(1, onlyUserId);
                 try (ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) {
-                        matured.add(new String[]{
+                        matured.add(new Object[]{
                             rs.getString("hold_id"),
+                            rs.getInt("owner_id"),
                             rs.getString("order_code"),
-                            String.valueOf(rs.getLong("amount"))
+                            rs.getLong("amount")
                         });
                     }
                 }
             }
 
-            for (String[] row : matured) {
-                String holdId = row[0];
-                String orderCode = row[1];
-                long amt = Long.parseLong(row[2]);
-                try (PreparedStatement ups = conn.prepareStatement("UPDATE wallet_escrow_holds SET status = 'RELEASED' WHERE hold_id = ? AND status = 'HOLDING_24H'")) {
+            for (Object[] row : matured) {
+                String holdId = (String) row[0];
+                int ownerId = (Integer) row[1];
+                String orderCode = (String) row[2];
+                long amt = (Long) row[3];
+
+                try (PreparedStatement ups = conn.prepareStatement(
+                        "UPDATE wallet_escrow_holds SET status = 'RELEASED' WHERE hold_id = ? AND status = 'HOLDING_24H'")) {
                     ups.setString(1, holdId);
                     if (ups.executeUpdate() > 0) {
-                        long nextAvail = readAvailableDirect(conn, userId) + amt;
-                        writeAvailableDirect(conn, userId, nextAvail);
-                        recordTx(conn, userId, "ESCROW_RELEASE", amt, nextAvail, orderCode,
+                        // 1. Cộng tiền thực nhận vào Ví chính của Chủ xe / Tài xế
+                        long nextAvail = readAvailableDirect(conn, ownerId) + amt;
+                        writeAvailableDirect(conn, ownerId, nextAvail);
+                        recordTx(conn, ownerId, "ESCROW_RELEASE", amt, nextAvail, orderCode,
                                 "Giải ngân tự động sau 24h an toàn cho đơn #" + orderCode);
+
+                        // 2. Chính thức cộng phí sàn 10% vào Quỹ Doanh thu Sàn (hiển thị trên Admin & Operator)
+                        PlatformRevenueStore.recordSettlement(conn, orderCode, ownerId, 0L, "ESCROW_24H");
+
                         NotificationStore.push(
-                                userId,
+                                ownerId,
                                 "Tiền đơn #" + orderCode + " đã về ví chính",
-                                "Đã hết thời gian giữ an toàn 24h. Số tiền +" + String.format("%,d", amt) + "đ đã cộng vào số dư khả dụng và có thể rút.",
+                                "Đã hết thời gian giữ an toàn 24h. Số tiền +" + String.format("%,d", amt)
+                                        + "đ đã cộng vào số dư khả dụng và có thể rút.",
                                 "/wallet"
                         );
+                        settledCount++;
                     }
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            System.err.println("[WalletStore.processMaturedInternal] " + e.getMessage());
         }
+        return settledCount;
     }
 
     public static long getAvailableBalance(int userId) {
@@ -343,6 +372,8 @@ public class WalletStore {
             long nextAvail = readAvailableDirect(conn, ownerId) - fee;
             writeAvailableDirect(conn, ownerId, nextAvail);
             recordTx(conn, ownerId, "PLATFORM_FEE", -fee, nextAvail, orderCode, desc);
+            // Ghi nhận phí sàn ngay cho đơn thu tiền mặt trực tiếp
+            PlatformRevenueStore.recordSettlement(conn, orderCode, ownerId, fee, "CASH_DEDUCT");
         } catch (Exception ignored) {
         }
     }
@@ -358,7 +389,19 @@ public class WalletStore {
         processMaturedHolds(userId);
     }
 
+    /** Nút test nhanh qua 24h cho toàn hệ thống (dùng trên Admin / Operator) */
+    public static synchronized int fastForwardAll24hForDemo() {
+        String sql = "UPDATE wallet_escrow_holds SET unlock_at = DATE_SUB(NOW(), INTERVAL 1 SECOND) WHERE status = 'HOLDING_24H'";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.executeUpdate();
+        } catch (Exception ignored) {
+        }
+        return processAllMaturedHolds();
+    }
+
     public static long getTotalSystemEscrow() {
+        processAllMaturedHolds();
         String sql = "SELECT COALESCE(SUM(amount), 0) FROM wallet_escrow_holds WHERE status IN ('TRIP_IN_PROGRESS', 'HOLDING_24H')";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);

@@ -10,7 +10,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <span class="eco-pill mb-2"><i class="ri-dashboard-3-line text-success"></i> Admin Vận hành • Mã NV: <c:out value="${sessionScope.currentUser.staffCode}" /></span>
-            <h1 class="h3 fw-bold mb-0" style="color: var(--eco-dark);">Trung tâm Vận hành, Voucher &amp; Xác minh GPLX</h1>
+            <h1 class="h3 fw-bold mb-0" style="color: var(--eco-dark);">Trung tâm Vận hành, Voucher &amp; Doanh thu Sàn</h1>
         </div>
         <c:if test="${sessionScope.currentUser.role == 'ADMIN'}">
             <a href="${ctx}/admin/dashboard" class="btn btn-eco-outline btn-sm">
@@ -19,6 +19,11 @@
         </c:if>
     </div>
 
+    <c:if test="${param.msg == 'settled' or param.msg == 'demo_settled'}">
+        <div class="alert alert-success py-2 px-3 small rounded-3 mb-4">
+            <i class="ri-shield-check-fill me-1"></i>Đã quét giải ngân sau 24h và cộng phí sàn vào Quỹ Doanh thu cho <strong>${not empty param.count ? param.count : 0}</strong> đơn hàng!
+        </div>
+    </c:if>
     <c:if test="${param.msg == 'verified'}">
         <div class="alert alert-success py-2 px-3 small rounded-3 mb-4"><i class="ri-checkbox-circle-fill me-1"></i>Đã cập nhật kết quả thẩm định hồ sơ &amp; GPLX!</div>
     </c:if>
@@ -54,16 +59,132 @@
         </div>
         <div class="col-md-3">
             <div class="bg-white border rounded-4 p-3 shadow-sm h-100">
-                <div class="small text-secondary">Doanh thu gộp đang theo dõi</div>
-                <div class="fs-4 fw-bold text-primary mt-1"><fmt:formatNumber value="${grossRevenue}" type="number" groupingUsed="true" />đ</div>
+                <div class="small text-secondary">Quỹ Tạm giữ an toàn (24h)</div>
+                <div class="fs-4 fw-bold text-primary mt-1"><fmt:formatNumber value="${totalSystemEscrow}" type="number" groupingUsed="true" />đ</div>
             </div>
+        </div>
+    </div>
+
+    <!-- KHỐI THỐNG KÊ DOANH THU PHÍ SÀN SAU 24H -->
+    <div class="bg-white border rounded-4 p-4 shadow-sm mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h5 class="fw-bold mb-1" style="color: var(--eco-dark);">
+                    <i class="ri-funds-box-line text-success me-1"></i>Thống kê Doanh thu Phí sàn (Đã quyết toán sau 24h)
+                </h5>
+                <div class="small text-secondary">
+                    Theo dõi tiền tạm thu đã về ví Đối tác và 10% phí sàn đã cộng vào quỹ doanh thu.
+                </div>
+            </div>
+            <div class="d-flex gap-2">
+                <form action="${ctx}/operator/dashboard" method="post" class="m-0">
+                    <input type="hidden" name="action" value="settle24hNow">
+                    <button type="submit" class="btn btn-eco-outline btn-sm">
+                        <i class="ri-refresh-line me-1"></i>Quét giải ngân 24h
+                    </button>
+                </form>
+                <form action="${ctx}/operator/dashboard" method="post" class="m-0"
+                      data-confirm-title="Mô phỏng qua 24 giờ?"
+                      data-confirm-msg="Giải ngân ngay các khoản đang khóa 24h về Ví Đối tác và cộng phí sàn vào Quỹ Doanh thu (phục vụ kiểm thử)."
+                      data-confirm-btn="Giải ngân ngay">
+                    <input type="hidden" name="action" value="demoFastForward24h">
+                    <button type="submit" class="btn btn-warning btn-sm fw-semibold">
+                        <i class="ri-fast-forward-line me-1"></i>Test qua 24h
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-3">
+                <div class="p-3 rounded-3 border bg-success-subtle bg-opacity-10 h-100">
+                    <div class="small text-secondary">Phí sàn thực nhận (Đã về quỹ)</div>
+                    <div class="fs-5 fw-bold text-success mt-1">
+                        <fmt:formatNumber value="${revSummary.totalSettledFee}" type="number" groupingUsed="true" />đ
+                    </div>
+                    <div class="text-secondary" style="font-size: 0.74rem;">
+                        Tự lái: <fmt:formatNumber value="${revSummary.rentalSettledFee}" type="number" groupingUsed="true" />đ
+                        • Tài xế: <fmt:formatNumber value="${revSummary.rideSettledFee}" type="number" groupingUsed="true" />đ
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-3 rounded-3 border h-100">
+                    <div class="small text-secondary">Thực thu ròng (Phí sàn - Voucher)</div>
+                    <div class="fs-5 fw-bold text-dark mt-1">
+                        <fmt:formatNumber value="${revSummary.totalSettledNet}" type="number" groupingUsed="true" />đ
+                    </div>
+                    <div class="text-secondary" style="font-size: 0.74rem;">
+                        Đã quyết toán: <strong>${revSummary.totalSettledOrders}</strong> đơn/chuyến
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-3 rounded-3 border h-100">
+                    <div class="small text-secondary">Phí sàn Hôm nay / Tháng này</div>
+                    <div class="fs-6 fw-bold text-primary mt-1">
+                        Hôm nay: <fmt:formatNumber value="${revSummary.todayFee}" type="number" groupingUsed="true" />đ
+                    </div>
+                    <div class="small text-secondary">
+                        Tháng này: <strong><fmt:formatNumber value="${revSummary.monthFee}" type="number" groupingUsed="true" />đ</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-3 rounded-3 border bg-warning-subtle bg-opacity-25 h-100">
+                    <div class="small text-secondary">Phí sàn chờ quyết toán (Đang giữ 24h)</div>
+                    <div class="fs-5 fw-bold text-warning-emphasis mt-1">
+                        <fmt:formatNumber value="${revSummary.pendingHoldFee}" type="number" groupingUsed="true" />đ
+                    </div>
+                    <div class="text-secondary" style="font-size: 0.74rem;">
+                        ${revSummary.pendingHoldCount} khoản đang trong ngăn tạm thu
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive" style="max-height: 280px; overflow-y: auto;">
+            <table class="table table-sm table-hover align-middle small mb-0">
+                <thead class="table-light sticky-top">
+                    <tr>
+                        <th>Mã đơn</th>
+                        <th>Dịch vụ</th>
+                        <th>Hình thức</th>
+                        <th class="text-end">GMV đơn</th>
+                        <th class="text-end">Phí sàn (10%)</th>
+                        <th class="text-end">Trợ giá Voucher</th>
+                        <th class="text-end">Thực thu sàn</th>
+                        <th class="text-end">Thời điểm cộng quỹ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <c:if test="${empty revenueLedger}">
+                        <tr>
+                            <td colspan="8" class="text-center text-secondary py-3">
+                                Chưa có giao dịch nào hoàn tất mốc 24h để cộng phí sàn.
+                            </td>
+                        </tr>
+                    </c:if>
+                    <c:forEach var="rec" items="${revenueLedger}">
+                        <tr>
+                            <td><strong>#${rec.orderCode}</strong></td>
+                            <td><span class="badge bg-light text-dark border">${rec.serviceLabel}</span></td>
+                            <td class="text-secondary">${rec.settlementLabel}</td>
+                            <td class="text-end"><fmt:formatNumber value="${rec.grossAmount}" type="number" groupingUsed="true" />đ</td>
+                            <td class="text-end fw-semibold text-success">+<fmt:formatNumber value="${rec.platformFee}" type="number" groupingUsed="true" />đ</td>
+                            <td class="text-end text-danger">-<fmt:formatNumber value="${rec.voucherSubsidy}" type="number" groupingUsed="true" />đ</td>
+                            <td class="text-end fw-bold"><fmt:formatNumber value="${rec.netRevenue}" type="number" groupingUsed="true" />đ</td>
+                            <td class="text-end text-secondary">${rec.settledAtText}</td>
+                        </tr>
+                    </c:forEach>
+                </tbody>
+            </table>
         </div>
     </div>
 
     <div class="row g-4">
         <!-- CỘT TRÁI: QUẢN LÝ VOUCHER & GỬI THÔNG BÁO -->
         <div class="col-lg-5">
-            <!-- QUẢN LÝ VOUCHER -->
             <div class="bg-white border rounded-4 p-4 shadow-sm mb-4">
                 <h5 class="fw-bold mb-3" style="color: var(--eco-dark);"><i class="ri-coupon-3-line text-success me-1"></i>Quản lý &amp; Phát hành Voucher</h5>
                 <div class="d-grid gap-2 mb-3" style="max-height: 240px; overflow-y: auto;">
@@ -113,7 +234,6 @@
                 </form>
             </div>
 
-            <!-- GỬI THÔNG BÁO BROADCAST -->
             <div class="bg-white border rounded-4 p-4 shadow-sm">
                 <h5 class="fw-bold mb-3" style="color: var(--eco-dark);"><i class="ri-megaphone-line text-success me-1"></i>Gửi thông báo (Broadcast)</h5>
                 <form action="${ctx}/operator/dashboard" method="post" class="d-grid gap-2">

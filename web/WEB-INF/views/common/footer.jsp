@@ -106,15 +106,15 @@
     </div>
 </div>
 
-<!-- 3. MODAL THANH TOÁN QR MOMO / ZALOPAY -->
+<!-- 3. MODAL THANH TOÁN QR ZALOPAY -->
 <div class="modal fade" id="qrGatewayModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered" style="max-width: 430px;">
         <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
-            <div id="qrGwHeader" class="modal-header border-0 text-white" style="background: linear-gradient(135deg, #a50064 0%, #d82d8b 100%);">
+            <div id="qrGwHeader" class="modal-header border-0 text-white" style="background: linear-gradient(135deg, #0068ff 0%, #00a8ff 100%);">
                 <div class="d-flex align-items-center gap-2">
-                    <i class="ri-qr-code-line fs-5"></i>
+                    <i class="ri-qr-scan-2-line fs-5"></i>
                     <div>
-                        <h6 id="qrGwTitle" class="modal-title fw-bold mb-0">Thanh toán QR MoMo</h6>
+                        <h6 id="qrGwTitle" class="modal-title fw-bold mb-0">Thanh toán QR ZaloPay</h6>
                         <div id="qrGwServiceTag" class="opacity-75" style="font-size: 0.72rem;">XanhDi Vietnam</div>
                     </div>
                 </div>
@@ -123,15 +123,15 @@
             <div class="modal-body text-center p-4">
                 <div id="qrGwLoading" class="py-4">
                     <div class="spinner-border text-primary mb-2"></div>
-                    <div class="small text-secondary">Đang tạo mã QR...</div>
+                    <div class="small text-secondary">Đang tạo mã QR ZaloPay...</div>
                 </div>
 
                 <div id="qrGwReady" class="d-none">
                     <div class="small text-secondary mb-1" id="qrGwDesc"></div>
-                    <div id="qrGwAmount" class="fs-3 fw-bold mb-2" style="color: #a50064;">0đ</div>
+                    <div id="qrGwAmount" class="fs-3 fw-bold mb-2" style="color: #0068ff;">0đ</div>
 
                     <div id="qrImgWrap" class="d-inline-block p-2 bg-white border rounded-4 shadow-sm mb-2">
-                        <img id="qrGwImg" src="" alt="Mã QR thanh toán" style="width: 210px; height: 210px;"
+                        <img id="qrGwImg" src="" alt="Mã QR ZaloPay" style="width: 210px; height: 210px;"
                              onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='https://quickchart.io/qr?size=210&text='+encodeURIComponent(this.dataset.raw||'XANHDI');}">
                     </div>
 
@@ -144,17 +144,21 @@
                         Đang chờ tự động xác nhận chuyển tiền...
                     </div>
 
-                    <a id="qrGwPayUrlBtn" href="#" target="_blank" class="btn btn-outline-danger w-100 py-2 mb-2 fw-semibold" data-no-loader>
-                        <i class="ri-external-link-line me-1"></i>Mở trang thanh toán QR
+                    <a id="qrGwPayUrlBtn" href="#" target="_blank" class="btn btn-outline-primary w-100 py-2 mb-2 fw-semibold" data-no-loader>
+                        <i class="ri-external-link-line me-1"></i>Mở cổng thanh toán ZaloPay
                     </a>
 
+                    <button type="button" id="qrCancelPendingBtn" class="btn btn-link btn-sm text-secondary text-decoration-none d-none mb-2" data-no-loader>
+                        Hủy phiên thanh toán này để tạo mã khác
+                    </button>
+
                     <!-- CHỈ HIỆN & MỞ KHÓA SAU KHI SERVER XÁC THỰC VERIFIED_PAID -->
-                    <button type="button" id="momoFinalizeBtn" class="btn btn-eco w-100 py-2 fw-bold d-none" disabled>
-                        <i class="ri-checkbox-circle-line me-1"></i>Xác nhận thanh toán &amp; Lưu vào CSDL
+                    <button type="button" id="zlpFinalizeBtn" class="btn btn-eco w-100 py-2 fw-bold d-none" disabled>
+                        <i class="ri-checkbox-circle-line me-1"></i>Xác nhận thanh toán &amp; Xuất hóa đơn
                     </button>
 
                     <div id="qrGwHint" class="text-secondary mt-2" style="font-size: 0.74rem;">
-                        Quét mã QR hoặc mở trang thanh toán trên môi trường thử nghiệm. Nút xác nhận sẽ tự động mở khóa sau khi hệ thống xác thực thành công.
+                        Dùng ứng dụng <strong>ZaloPay / ZaloPayQC</strong> quét mã QR hoặc bấm mở cổng thanh toán. Nút hoàn tất sẽ tự mở khóa ngay khi nhận tiền.
                     </div>
                 </div>
             </div>
@@ -162,7 +166,71 @@
     </div>
 </div>
 
-<!-- 4. WIDGET CHAT AI & CSKH -->
+<!-- THANH NỔI KHÔI PHỤC GIAO DỊCH ZALOPAY DANG DỞ -->
+<div id="zlpResumeBar" class="d-none position-fixed start-0 p-3 rounded-4 shadow-lg bg-white border"
+     style="bottom: 68px; left: 18px; z-index: 1055; max-width: 380px; border-color: #0068ff !important;">
+    <div class="d-flex align-items-start gap-2">
+        <div id="zlpResumeIcon" class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 text-white"
+             style="width: 36px; height: 36px; background: #0068ff;">
+            <i class="ri-qr-scan-2-line"></i>
+        </div>
+        <div class="flex-grow-1 small">
+            <div id="zlpResumeTitle" class="fw-bold text-dark">Giao dịch ZaloPay đang chờ</div>
+            <div id="zlpResumeDesc" class="text-secondary" style="font-size: 0.78rem;"></div>
+            <div class="d-flex gap-2 mt-2">
+                <button type="button" id="zlpResumeOpenBtn" class="btn btn-primary btn-sm fw-semibold px-3" data-no-loader>
+                    Quay lại quét QR
+                </button>
+                <button type="button" id="zlpResumeCancelBtn" class="btn btn-outline-secondary btn-sm px-2" data-no-loader>
+                    Hủy
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 4. MODAL CHỌN KHU VỰC / ĐỊNH VỊ GPS TỰ ĐỘNG -->
+<div class="modal fade" id="xanhdiLocationModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+        <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
+            <div class="modal-header border-0 text-white" style="background: linear-gradient(135deg, #0A5C44 0%, #16A34A 100%);">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="ri-map-pin-user-fill fs-5"></i>
+                    <div>
+                        <h6 class="modal-title fw-bold mb-0">Bạn đang ở khu vực nào?</h6>
+                        <div class="opacity-75" style="font-size: 0.74rem;">XanhDi sẽ ưu tiên xe &amp; tài xế ngay gần bạn</div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <button type="button" id="xdAutoGpsBtn" class="btn btn-eco w-100 py-2 fw-semibold mb-3" data-no-loader>
+                    <i class="ri-crosshair-2-line me-1"></i>Định vị GPS tự động vị trí hiện tại
+                </button>
+                <div id="xdGpsStatus" class="small text-secondary text-center mb-3 d-none"></div>
+
+                <div class="text-center small text-secondary mb-2">— hoặc chọn Tỉnh / Thành phố —</div>
+                <div id="xdProvinceList" class="d-flex flex-wrap gap-2 justify-content-center mb-3"></div>
+
+                <div class="small text-secondary text-center" style="font-size: 0.75rem;">
+                    Vị trí sẽ được lưu để lọc chính xác xe tự lái &amp; tài xế trong khu vực của bạn.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- NÚT HIỂN THỊ / ĐỔI KHU VỰC HIỆN TẠI -->
+<button type="button" id="xdLocationBadgeBtn"
+        class="btn btn-white bg-white border shadow-sm rounded-pill position-fixed d-none align-items-center gap-1 px-3 py-2 small fw-semibold"
+        style="bottom: 18px; left: 18px; z-index: 1040; border-color: #C2F0DC !important; color: var(--eco-dark);"
+        title="Đổi khu vực tìm xe" data-no-loader>
+    <i class="ri-map-pin-2-fill text-success"></i>
+    <span id="xdLocationBadgeText">Chọn khu vực</span>
+    <i class="ri-arrow-down-s-line text-secondary"></i>
+</button>
+
+<!-- 5. WIDGET CHAT AI & CSKH -->
 <div class="xanhdi-chat-wrapper">
     <button type="button" id="chatToggleBtn" class="chat-fab" aria-label="Hỗ trợ XanhDi">
         <i class="ri-robot-2-line fs-4" id="chatFabIcon"></i>
@@ -393,218 +461,611 @@
     })();
 </script>
 
-<!-- SCRIPT 3: CỔNG THANH TOÁN QR MOMO & ZALOPAY -->
+<!-- SCRIPT 3: CỔNG THANH TOÁN QR ZALOPAY (CHỐNG TRÙNG + KHÔI PHỤC ĐƠN) -->
 <script>
-    (function initQrPaymentGateway() {
+    (function initZaloPayGateway() {
         const ctxPath = '${pageContext.request.contextPath}';
+        const EP = {
+            create: ctxPath + '/api/zalopay/create',
+            status: ctxPath + '/api/zalopay/status',
+            finalize: ctxPath + '/api/zalopay/finalize',
+            active: ctxPath + '/api/zalopay/active',
+            cancel: ctxPath + '/api/zalopay/cancel'
+        };
+
         let pollTimer = null;
         let countdownTimer = null;
+        let bgResumeTimer = null;
         let activeOrderId = null;
-        let activeGateway = 'MOMO';
+        let activeStatus = 'NONE';
+        let isFinalizing = false;
+        let isModalOpen = false;
+        let pendingHideModal = false;
+        let cachedActiveZlp = null;
+
+        function escHtml(str) {
+            return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
 
         function stopTimers() {
             if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
             if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
         }
 
-        function getEndpoints(gw) {
-            if (gw === 'ZALOPAY') {
-                return {
-                    create: ctxPath + '/api/zalopay/create',
-                    status: ctxPath + '/api/zalopay/status',
-                    finalize: ctxPath + '/api/zalopay/finalize'
-                };
-            }
-            return {
-                create: ctxPath + '/api/momo/create',
-                status: ctxPath + '/api/momo/status',
-                finalize: ctxPath + '/api/momo/finalize'
-            };
+        function stopBgResumeTimer() {
+            if (bgResumeTimer) { clearInterval(bgResumeTimer); bgResumeTimer = null; }
         }
 
         const modalEl = document.getElementById('qrGatewayModal');
-        const finalizeBtn = document.getElementById('momoFinalizeBtn');
+        const finalizeBtn = document.getElementById('zlpFinalizeBtn');
+        const cancelPendingBtn = document.getElementById('qrCancelPendingBtn');
+        const resumeBar = document.getElementById('zlpResumeBar');
+        const resumeIcon = document.getElementById('zlpResumeIcon');
+        const resumeTitle = document.getElementById('zlpResumeTitle');
+        const resumeDesc = document.getElementById('zlpResumeDesc');
+        const resumeOpenBtn = document.getElementById('zlpResumeOpenBtn');
+        const resumeCancelBtn = document.getElementById('zlpResumeCancelBtn');
+
+        function hideModalSafely() {
+            if (!modalEl || typeof bootstrap === 'undefined') return;
+            const instance = bootstrap.Modal.getOrCreateInstance(modalEl);
+            if (!isModalOpen) pendingHideModal = true;
+            instance.hide();
+        }
+
+        function hideResumeBar() {
+            stopBgResumeTimer();
+            if (resumeBar) resumeBar.classList.add('d-none');
+        }
+
+        function showResumeBar(tx) {
+            if (!resumeBar || !tx) return;
+            cachedActiveZlp = tx;
+            const isPaid = tx.status === 'VERIFIED_PAID';
+            resumeIcon.style.background = isPaid ? '#16a34a' : '#0068ff';
+            resumeIcon.innerHTML = isPaid ? '<i class="ri-shield-check-fill"></i>' : '<i class="ri-qr-scan-2-line"></i>';
+            resumeTitle.textContent = isPaid
+                ? 'ZaloPay đã thanh toán thành công!'
+                : 'Giao dịch ZaloPay đang chờ thanh toán';
+            resumeDesc.innerHTML = '<strong>' + Number(tx.amount).toLocaleString('vi-VN') + 'đ</strong> • ' + escHtml(tx.orderInfo || '');
+            resumeOpenBtn.className = isPaid ? 'btn btn-success btn-sm fw-semibold px-3' : 'btn btn-primary btn-sm fw-semibold px-3';
+            resumeOpenBtn.textContent = isPaid ? 'Hoàn tất & Xuất hóa đơn' : 'Quay lại quét QR';
+            resumeCancelBtn.classList.toggle('d-none', isPaid);
+            resumeBar.classList.remove('d-none');
+
+            if (!isPaid && !isModalOpen && !bgResumeTimer) {
+                bgResumeTimer = setInterval(function () {
+                    if (isModalOpen || isFinalizing) return;
+                    checkActiveZaloPayOnPageLoad();
+                }, 6000);
+            } else if (isPaid) {
+                stopBgResumeTimer();
+            }
+        }
+
+        async function executeFinalize(orderId) {
+            if (!orderId || isFinalizing) return;
+            isFinalizing = true;
+            stopTimers();
+            stopBgResumeTimer();
+
+            if (finalizeBtn) {
+                finalizeBtn.disabled = true;
+                finalizeBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang hoàn tất &amp; xuất hóa đơn...';
+            }
+            if (window.showXanhDiLoader) {
+                window.showXanhDiLoader('Đang xác thực & xuất hóa đơn...');
+            }
+
+            try {
+                const body = new URLSearchParams({ orderId: orderId });
+                const res = await fetch(EP.finalize, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+                    body: body.toString()
+                });
+                const data = await res.json();
+                if (data.ok) {
+                    activeStatus = 'COMPLETED';
+                    hideResumeBar();
+                    setTimeout(function () {
+                        window.location.href = data.redirectUrl || (ctxPath + '/wallet');
+                    }, 500);
+                } else {
+                    isFinalizing = false;
+                    if (window.hideXanhDiLoader) window.hideXanhDiLoader();
+                    alert(data.message || 'Không thể hoàn tất giao dịch.');
+                    if (finalizeBtn) {
+                        finalizeBtn.disabled = false;
+                        finalizeBtn.innerHTML = '<i class="ri-checkbox-circle-line me-1"></i>Xác nhận thanh toán &amp; Xuất hóa đơn';
+                    }
+                }
+            } catch (err) {
+                isFinalizing = false;
+                if (window.hideXanhDiLoader) window.hideXanhDiLoader();
+                alert('Lỗi kết nối khi hoàn tất giao dịch.');
+                if (finalizeBtn) {
+                    finalizeBtn.disabled = false;
+                    finalizeBtn.innerHTML = '<i class="ri-checkbox-circle-line me-1"></i>Xác nhận thanh toán &amp; Xuất hóa đơn';
+                }
+            }
+        }
 
         function applyVerifiedState(transId) {
             stopTimers();
+            activeStatus = 'VERIFIED_PAID';
             const qrImgWrap = document.getElementById('qrImgWrap');
             const payUrlBtn = document.getElementById('qrGwPayUrlBtn');
             const statusBadge = document.getElementById('qrGwStatusBadge');
             if (qrImgWrap) qrImgWrap.classList.add('d-none');
             if (payUrlBtn) payUrlBtn.classList.add('d-none');
+            if (cancelPendingBtn) cancelPendingBtn.classList.add('d-none');
             if (statusBadge) {
                 statusBadge.className = 'alert alert-success py-2 px-3 small rounded-3 mb-3 fw-semibold';
-                statusBadge.innerHTML = '<i class="ri-shield-check-fill me-1"></i>Đã xác nhận thanh toán thành công!'
-                    + (transId ? '<br><span class="fw-normal">Mã GD: <strong>' + transId + '</strong></span>' : '');
+                statusBadge.innerHTML = '<i class="ri-shield-check-fill me-1"></i>ZaloPay đã xác nhận thanh toán thành công!'
+                    + (transId ? '<br><span class="fw-normal">Mã GD: <strong>' + escHtml(transId) + '</strong></span>' : '');
             }
             if (finalizeBtn) {
                 finalizeBtn.classList.remove('d-none');
                 finalizeBtn.disabled = false;
+                finalizeBtn.innerHTML = '<i class="ri-checkbox-circle-line me-1"></i>Xác nhận thanh toán &amp; Xuất hóa đơn';
             }
         }
 
-        if (modalEl) {
-            modalEl.addEventListener('hidden.bs.modal', function () {
-                stopTimers();
-                activeOrderId = null;
-            });
-        }
+        function renderQrModalWithData(data) {
+            activeOrderId = data.orderId;
+            activeStatus = data.status || 'PENDING';
 
-        if (finalizeBtn) {
-            finalizeBtn.addEventListener('click', async function () {
-                if (!activeOrderId || finalizeBtn.disabled) return;
-                finalizeBtn.disabled = true;
-                finalizeBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang hoàn tất...';
-
-                const ep = getEndpoints(activeGateway);
-                try {
-                    const body = new URLSearchParams({ orderId: activeOrderId });
-                    const res = await fetch(ep.finalize, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-                        body: body.toString()
-                    });
-                    const data = await res.json();
-                    if (data.ok) {
-                        if (window.showXanhDiLoader) {
-                            window.showXanhDiLoader('Hoàn tất thanh toán...');
-                        }
-                        setTimeout(function () {
-                            window.location.href = data.redirectUrl || (ctxPath + '/wallet');
-                        }, 600);
-                    } else {
-                        alert(data.message || 'Không thể hoàn tất giao dịch.');
-                        finalizeBtn.disabled = false;
-                        finalizeBtn.innerHTML = '<i class="ri-checkbox-circle-line me-1"></i>Xác nhận thanh toán &amp; Lưu vào CSDL';
-                    }
-                } catch (err) {
-                    alert('Lỗi kết nối, vui lòng thử lại.');
-                    finalizeBtn.disabled = false;
-                    finalizeBtn.innerHTML = '<i class="ri-checkbox-circle-line me-1"></i>Xác nhận thanh toán &amp; Lưu vào CSDL';
-                }
-            });
-        }
-
-        window.openXanhDiQrGateway = async function (payloadObj) {
-            if (!modalEl || typeof bootstrap === 'undefined') {
-                alert('Không thể mở cổng thanh toán. Vui lòng tải lại trang.');
-                return;
-            }
-            stopTimers();
-            activeOrderId = null;
-
-            const checkedOpt = document.querySelector('input[name="payOption"]:checked, input[name="paymentMethod"]:checked');
-            const selectedVal = checkedOpt ? checkedOpt.value : '';
-            const gw = ((payloadObj && payloadObj.gateway === 'ZALOPAY') || selectedVal === 'ZALOPAY') ? 'ZALOPAY' : 'MOMO';
-            activeGateway = gw;
-            const ep = getEndpoints(gw);
-
-            const headerEl = document.getElementById('qrGwHeader');
-            const titleEl = document.getElementById('qrGwTitle');
             const amountEl = document.getElementById('qrGwAmount');
             const payUrlBtn = document.getElementById('qrGwPayUrlBtn');
-
-            if (gw === 'ZALOPAY') {
-                headerEl.style.background = 'linear-gradient(135deg, #0068ff 0%, #00a8ff 100%)';
-                titleEl.textContent = 'Thanh toán QR ZaloPay';
-                amountEl.style.color = '#0068ff';
-                payUrlBtn.className = 'btn btn-outline-primary w-100 py-2 mb-2 fw-semibold';
-                payUrlBtn.innerHTML = '<i class="ri-external-link-line me-1"></i>Mở trang thanh toán ZaloPay';
-            } else {
-                headerEl.style.background = 'linear-gradient(135deg, #a50064 0%, #d82d8b 100%)';
-                titleEl.textContent = 'Thanh toán QR MoMo';
-                amountEl.style.color = '#a50064';
-                payUrlBtn.className = 'btn btn-outline-danger w-100 py-2 mb-2 fw-semibold';
-                payUrlBtn.innerHTML = '<i class="ri-external-link-line me-1"></i>Mở trang thanh toán MoMo';
-            }
-
-            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
             const loadingBox = document.getElementById('qrGwLoading');
             const readyBox = document.getElementById('qrGwReady');
             const statusBadge = document.getElementById('qrGwStatusBadge');
             const qrImgWrap = document.getElementById('qrImgWrap');
+            const serviceTag = document.getElementById('qrGwServiceTag');
 
-            loadingBox.classList.remove('d-none');
-            readyBox.classList.add('d-none');
+            if (serviceTag) serviceTag.textContent = data.serviceLabel || 'XanhDi Vietnam';
+            document.getElementById('qrGwDesc').textContent = data.orderInfo || '';
+            amountEl.textContent = Number(data.amount).toLocaleString('vi-VN') + 'đ';
+
+            const qrImgEl = document.getElementById('qrGwImg');
+            qrImgEl.dataset.fb = '';
+            qrImgEl.dataset.raw = data.payUrl || data.orderId || 'XANHDI';
+            qrImgEl.src = data.qrImgUrl;
+            document.getElementById('qrGwCode').textContent = data.orderId;
+            payUrlBtn.href = data.payUrl || '#';
+
+            loadingBox.classList.add('d-none');
+            readyBox.classList.remove('d-none');
+            hideResumeBar();
+
+            if (activeStatus === 'VERIFIED_PAID') {
+                applyVerifiedState(data.zpTransId || '');
+                return;
+            }
+
             qrImgWrap.classList.remove('d-none');
-            payUrlBtn.classList.remove('d-none');
+            payUrlBtn.classList.toggle('d-none', !data.payUrl);
+            if (cancelPendingBtn) cancelPendingBtn.classList.remove('d-none');
             finalizeBtn.classList.add('d-none');
             finalizeBtn.disabled = true;
-            finalizeBtn.innerHTML = '<i class="ri-checkbox-circle-line me-1"></i>Xác nhận thanh toán &amp; Lưu vào CSDL';
 
             statusBadge.className = 'alert alert-warning py-2 px-3 small rounded-3 mb-3';
             statusBadge.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang chờ tự động xác nhận chuyển tiền...';
+
+            let remain = Math.max(0, Number(data.expiresIn) || 300);
+            const timerEl = document.getElementById('qrGwTimer');
+            const updateTimerText = function () {
+                const m = String(Math.floor(remain / 60)).padStart(2, '0');
+                const s = String(remain % 60).padStart(2, '0');
+                timerEl.textContent = m + ':' + s;
+            };
+            updateTimerText();
+
+            stopTimers();
+            countdownTimer = setInterval(function () {
+                remain = Math.max(0, remain - 1);
+                updateTimerText();
+            }, 1000);
+
+            pollTimer = setInterval(async function () {
+                if (!activeOrderId) return;
+                try {
+                    const stRes = await fetch(EP.status + '?orderId=' + encodeURIComponent(activeOrderId));
+                    const st = await stRes.json();
+
+                    if (st.status === 'VERIFIED_PAID') {
+                        applyVerifiedState(st.zpTransId || '');
+                    } else if (st.status === 'COMPLETED') {
+                        stopTimers();
+                        activeStatus = 'COMPLETED';
+                        window.location.href = st.redirectUrl || (ctxPath + '/wallet');
+                    } else if (st.status === 'FAILED' || st.status === 'EXPIRED' || st.status === 'CANCELLED') {
+                        stopTimers();
+                        activeStatus = st.status;
+                        payUrlBtn.classList.add('d-none');
+                        if (cancelPendingBtn) cancelPendingBtn.classList.add('d-none');
+                        statusBadge.className = 'alert alert-danger py-2 px-3 small rounded-3 mb-3';
+                        statusBadge.innerHTML = '<i class="ri-close-circle-fill me-1"></i>' + escHtml(st.message || 'Giao dịch đã hủy hoặc hết hạn.');
+                    }
+                } catch (e) {}
+            }, 3000);
+        }
+
+        if (modalEl) {
+            modalEl.addEventListener('shown.bs.modal', function () {
+                isModalOpen = true;
+                stopBgResumeTimer();
+                if (pendingHideModal) {
+                    pendingHideModal = false;
+                    bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                }
+            });
+
+            modalEl.addEventListener('hidden.bs.modal', function () {
+                isModalOpen = false;
+                pendingHideModal = false;
+                stopTimers();
+                const closedOrderId = activeOrderId;
+                const closedStatus = activeStatus;
+
+                if (closedStatus === 'VERIFIED_PAID' && closedOrderId && !isFinalizing) {
+                    executeFinalize(closedOrderId);
+                    return;
+                }
+                if (closedStatus === 'PENDING' && closedOrderId) {
+                    checkActiveZaloPayOnPageLoad();
+                }
+            });
+        }
+
+        if (finalizeBtn) {
+            finalizeBtn.addEventListener('click', function () {
+                executeFinalize(activeOrderId);
+            });
+        }
+
+        async function cancelZaloPaySession(orderId) {
+            if (!orderId) return;
+            if (!confirm('Hủy phiên chờ thanh toán ZaloPay này?')) return;
+            try {
+                const body = new URLSearchParams({ orderId: orderId });
+                const res = await fetch(EP.cancel, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+                    body: body.toString()
+                });
+                const data = await res.json();
+                if (data.alreadyPaid) {
+                    alert(data.message);
+                    executeFinalize(orderId);
+                    return;
+                }
+                stopTimers();
+                activeOrderId = null;
+                activeStatus = 'CANCELLED';
+                cachedActiveZlp = null;
+                hideResumeBar();
+                hideModalSafely();
+            } catch (e) {
+                alert('Không thể hủy phiên lúc này.');
+            }
+        }
+
+        if (cancelPendingBtn) {
+            cancelPendingBtn.addEventListener('click', function () {
+                cancelZaloPaySession(activeOrderId);
+            });
+        }
+
+        if (resumeOpenBtn) {
+            resumeOpenBtn.addEventListener('click', function () {
+                if (!cachedActiveZlp) return;
+                if (cachedActiveZlp.status === 'VERIFIED_PAID') {
+                    executeFinalize(cachedActiveZlp.orderId);
+                    return;
+                }
+                pendingHideModal = false;
+                const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                modal.show();
+                renderQrModalWithData(cachedActiveZlp);
+            });
+        }
+
+        if (resumeCancelBtn) {
+            resumeCancelBtn.addEventListener('click', function () {
+                if (cachedActiveZlp) cancelZaloPaySession(cachedActiveZlp.orderId);
+            });
+        }
+
+        async function checkActiveZaloPayOnPageLoad() {
+            try {
+                const res = await fetch(EP.active);
+                const data = await res.json();
+                if (data.ok && data.hasActive) {
+                    if (!isModalOpen) showResumeBar(data);
+                } else {
+                    cachedActiveZlp = null;
+                    hideResumeBar();
+                }
+            } catch (e) {}
+        }
+
+        window.openXanhDiQrGateway = async function (payloadObj) {
+            if (!modalEl || typeof bootstrap === 'undefined') {
+                alert('Không thể mở cổng thanh toán ZaloPay. Vui lòng tải lại trang.');
+                return;
+            }
+            stopTimers();
+            stopBgResumeTimer();
+            activeOrderId = null;
+            activeStatus = 'NONE';
+            isFinalizing = false;
+            pendingHideModal = false;
+
+            const serviceTag = document.getElementById('qrGwServiceTag');
+            if (serviceTag) serviceTag.textContent = 'XanhDi Vietnam';
+            document.getElementById('qrGwLoading').classList.remove('d-none');
+            document.getElementById('qrGwReady').classList.add('d-none');
+
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
             modal.show();
 
             try {
                 const cleanPayload = Object.assign({}, payloadObj);
                 delete cleanPayload.gateway;
                 const body = new URLSearchParams(cleanPayload);
-                const res = await fetch(ep.create, {
+                const res = await fetch(EP.create, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
                     body: body.toString()
                 });
                 const data = await res.json();
                 if (!data.ok) {
-                    modal.hide();
-                    alert(data.message || 'Không thể tạo mã QR thanh toán.');
+                    hideModalSafely();
+                    alert(data.message || 'Không thể tạo mã QR ZaloPay.');
+                    if (data.hasActivePending) checkActiveZaloPayOnPageLoad();
                     return;
                 }
-
-                activeOrderId = data.orderId;
-                const serviceTag = document.getElementById('qrGwServiceTag');
-                if (serviceTag) serviceTag.textContent = data.serviceLabel || 'XanhDi Vietnam';
-                document.getElementById('qrGwDesc').textContent = data.orderInfo;
-                amountEl.textContent = Number(data.amount).toLocaleString('vi-VN') + 'đ';
-                const qrImgEl = document.getElementById('qrGwImg');
-                qrImgEl.dataset.fb = '';
-                qrImgEl.dataset.raw = data.payUrl || data.orderId || 'XANHDI';
-                qrImgEl.src = data.qrImgUrl;
-                document.getElementById('qrGwCode').textContent = data.orderId;
-                payUrlBtn.href = data.payUrl || '#';
-                if (!data.payUrl) payUrlBtn.classList.add('d-none');
-
-                loadingBox.classList.add('d-none');
-                readyBox.classList.remove('d-none');
-
-                let remain = data.expiresIn || 300;
-                const timerEl = document.getElementById('qrGwTimer');
-                countdownTimer = setInterval(function () {
-                    remain = Math.max(0, remain - 1);
-                    const m = String(Math.floor(remain / 60)).padStart(2, '0');
-                    const s = String(remain % 60).padStart(2, '0');
-                    timerEl.textContent = m + ':' + s;
-                }, 1000);
-
-                pollTimer = setInterval(async function () {
-                    if (!activeOrderId) return;
-                    try {
-                        const stRes = await fetch(ep.status + '?orderId=' + encodeURIComponent(activeOrderId));
-                        const st = await stRes.json();
-
-                        if (st.status === 'VERIFIED_PAID') {
-                            applyVerifiedState(st.momoTransId || '');
-                        } else if (st.status === 'COMPLETED') {
-                            stopTimers();
-                            window.location.href = st.redirectUrl || (ctxPath + '/wallet');
-                        } else if (st.status === 'FAILED' || st.status === 'EXPIRED') {
-                            stopTimers();
-                            payUrlBtn.classList.add('d-none');
-                            statusBadge.className = 'alert alert-danger py-2 px-3 small rounded-3 mb-3';
-                            statusBadge.innerHTML = '<i class="ri-close-circle-fill me-1"></i>' + (st.message || 'Giao dịch đã hủy hoặc hết hạn.');
-                        }
-                    } catch (e) {}
-                }, 3000);
+                renderQrModalWithData(data);
             } catch (err) {
-                modal.hide();
-                alert('Không thể kết nối cổng thanh toán.');
+                hideModalSafely();
+                alert('Không thể kết nối cổng thanh toán ZaloPay.');
             }
         };
+
+        checkActiveZaloPayOnPageLoad();
     })();
 </script>
 
-<!-- SCRIPT 4: CHAT AI & CSKH -->
+<!-- SCRIPT 4: ĐỊNH VỊ GPS & CHỌN KHU VỰC LỌC XE TỰ ĐỘNG -->
+<script>
+    (function initXanhDiLocationGate() {
+        const ctxPath = '${pageContext.request.contextPath}';
+        const STORAGE_KEY = 'xanhdi_user_location_v1';
+
+        const modalEl = document.getElementById('xanhdiLocationModal');
+        const gpsBtn = document.getElementById('xdAutoGpsBtn');
+        const gpsStatus = document.getElementById('xdGpsStatus');
+        const provListEl = document.getElementById('xdProvinceList');
+        const badgeBtn = document.getElementById('xdLocationBadgeBtn');
+        const badgeText = document.getElementById('xdLocationBadgeText');
+
+        if (!modalEl) return;
+
+        let provincesCache = [];
+        let currentLoc = null;
+        let pendingTargetUrl = null;
+
+        function loadLocalLoc() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                return raw ? JSON.parse(raw) : null;
+            } catch (e) { return null; }
+        }
+
+        function saveLocalLoc(loc) {
+            currentLoc = loc;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(loc)); } catch (e) {}
+            updateBadgeUI();
+        }
+
+        function updateBadgeUI() {
+            if (!badgeBtn || !badgeText) return;
+            if (currentLoc && currentLoc.provinceName) {
+                badgeText.textContent = currentLoc.provinceName;
+                badgeBtn.classList.remove('d-none');
+                badgeBtn.classList.add('d-inline-flex');
+            }
+        }
+
+        async function syncLocationToServer(payload) {
+            const body = new URLSearchParams();
+            if (payload.provinceId) body.append('provinceId', String(payload.provinceId));
+            if (payload.provinceName) body.append('provinceName', payload.provinceName);
+            if (payload.address) body.append('address', payload.address);
+            if (payload.lat != null) body.append('lat', String(payload.lat));
+            if (payload.lng != null) body.append('lng', String(payload.lng));
+
+            const res = await fetch(ctxPath + '/api/location/save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+                body: body.toString()
+            });
+            return await res.json();
+        }
+
+        function buildFilteredUrl(targetHref, loc) {
+            try {
+                const url = new URL(targetHref, window.location.origin);
+                const path = url.pathname;
+                if (path.endsWith('/cars') && !url.searchParams.get('provinceId') && loc.provinceId) {
+                    url.searchParams.set('provinceId', String(loc.provinceId));
+                } else if (path.endsWith('/ride/book') && !url.searchParams.get('province') && loc.provinceName) {
+                    url.searchParams.set('province', loc.provinceName);
+                }
+                return url.toString();
+            } catch (e) {
+                return targetHref;
+            }
+        }
+
+        function finishSelection(loc) {
+            saveLocalLoc(loc);
+            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            if (pendingTargetUrl) {
+                const dest = buildFilteredUrl(pendingTargetUrl, loc);
+                pendingTargetUrl = null;
+                window.location.href = dest;
+                return;
+            }
+            const p = window.location.pathname;
+            if (p.endsWith('/cars')) {
+                window.location.href = ctxPath + '/cars?provinceId=' + encodeURIComponent(loc.provinceId);
+            } else if (p.endsWith('/ride/book')) {
+                window.location.href = ctxPath + '/ride/book?province=' + encodeURIComponent(loc.provinceName);
+            }
+        }
+
+        function renderProvinces() {
+            if (!provListEl) return;
+            provListEl.innerHTML = '';
+            provincesCache.forEach(function (p) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const isSelected = currentLoc && Number(currentLoc.provinceId) === Number(p.id);
+                btn.className = 'btn btn-sm rounded-pill px-3 ' + (isSelected ? 'btn-eco' : 'btn-outline-secondary');
+                btn.textContent = p.name;
+                btn.addEventListener('click', async function () {
+                    btn.disabled = true;
+                    try {
+                        const data = await syncLocationToServer({ provinceId: p.id, provinceName: p.name });
+                        if (data.ok) finishSelection(data);
+                    } finally {
+                        btn.disabled = false;
+                    }
+                });
+                provListEl.appendChild(btn);
+            });
+        }
+
+        function openLocationModal(targetUrl) {
+            pendingTargetUrl = targetUrl || null;
+            renderProvinces();
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+
+        if (badgeBtn) {
+            badgeBtn.addEventListener('click', function () { openLocationModal(null); });
+        }
+
+        if (gpsBtn) {
+            gpsBtn.addEventListener('click', function () {
+                if (!navigator.geolocation) {
+                    gpsStatus.className = 'small text-danger text-center mb-3';
+                    gpsStatus.textContent = 'Trình duyệt không hỗ trợ GPS. Vui lòng chọn Tỉnh/Thành bên dưới.';
+                    gpsStatus.classList.remove('d-none');
+                    return;
+                }
+                gpsBtn.disabled = true;
+                gpsStatus.className = 'small text-primary text-center mb-3';
+                gpsStatus.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lấy tọa độ GPS và xác định khu vực...';
+                gpsStatus.classList.remove('d-none');
+
+                navigator.geolocation.getCurrentPosition(async function (pos) {
+                    const lat = pos.coords.latitude;
+                    const lng = pos.coords.longitude;
+                    try {
+                        const nomRes = await fetch(
+                            'https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=vi&lat='
+                            + encodeURIComponent(lat) + '&lon=' + encodeURIComponent(lng)
+                        );
+                        const nom = await nomRes.json();
+                        const addr = nom.address || {};
+                        const provGuess = addr.city || addr.state || addr.province || addr.county || '';
+                        const fullAddr = nom.display_name || provGuess;
+
+                        const saved = await syncLocationToServer({
+                            provinceName: provGuess,
+                            address: fullAddr,
+                            lat: lat,
+                            lng: lng
+                        });
+                        if (saved.ok) {
+                            gpsStatus.className = 'small text-success text-center mb-3 fw-semibold';
+                            gpsStatus.textContent = 'Đã định vị: ' + saved.provinceName;
+                            setTimeout(function () { finishSelection(saved); }, 450);
+                        } else {
+                            gpsStatus.className = 'small text-warning-emphasis text-center mb-3';
+                            gpsStatus.textContent = saved.message || 'Vui lòng chọn tỉnh/thành gần bạn nhất bên dưới.';
+                        }
+                    } catch (e) {
+                        gpsStatus.className = 'small text-danger text-center mb-3';
+                        gpsStatus.textContent = 'Không thể tra cứu địa chỉ từ GPS. Vui lòng chọn Tỉnh/Thành bên dưới.';
+                    } finally {
+                        gpsBtn.disabled = false;
+                    }
+                }, function () {
+                    gpsBtn.disabled = false;
+                    gpsStatus.className = 'small text-warning-emphasis text-center mb-3';
+                    gpsStatus.textContent = 'Bạn chưa cấp quyền vị trí. Vui lòng chọn Tỉnh/Thành bên dưới.';
+                }, { enableHighAccuracy: true, timeout: 10000 });
+            });
+        }
+
+        document.addEventListener('click', function (e) {
+            const link = e.target.closest('a');
+            if (!link) return;
+            const href = link.getAttribute('href') || '';
+            const isCarList = href.includes('/cars') && !href.includes('/car/detail');
+            const isRideBook = href.includes('/ride/book');
+            if (!isCarList && !isRideBook) return;
+
+            if (!currentLoc || !currentLoc.provinceId) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                openLocationModal(link.href);
+            }
+        }, true);
+
+        window.getXanhDiSavedLocation = function () { return currentLoc; };
+        window.openXanhDiLocationModal = openLocationModal;
+
+        (async function bootLocation() {
+            try {
+                const res = await fetch(ctxPath + '/api/location/current');
+                const data = await res.json();
+                if (data.ok) {
+                    provincesCache = data.provinces || [];
+                    if (data.hasLocation) {
+                        saveLocalLoc({
+                            provinceId: data.provinceId,
+                            provinceName: data.provinceName,
+                            address: data.address,
+                            lat: data.lat,
+                            lng: data.lng
+                        });
+                    } else {
+                        const local = loadLocalLoc();
+                        if (local && local.provinceId) {
+                            const synced = await syncLocationToServer(local);
+                            if (synced.ok) saveLocalLoc(synced);
+                        } else {
+                            const p = window.location.pathname;
+                            const isHome = p === ctxPath + '/' || p === ctxPath + '/home' || p.endsWith('/home');
+                            const isTargetList = p.endsWith('/cars') || p.endsWith('/ride/book');
+                            if (isHome || isTargetList) {
+                                setTimeout(function () { openLocationModal(null); }, 400);
+                            }
+                        }
+                    }
+                }
+            } catch (e) {}
+        })();
+    })();
+</script>
+
+<!-- SCRIPT 5: CHAT AI & CSKH -->
 <script>
     (function initXanhDiChat() {
         const ctxPath = '${pageContext.request.contextPath}';

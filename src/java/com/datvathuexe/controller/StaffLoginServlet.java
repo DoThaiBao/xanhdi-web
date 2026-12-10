@@ -14,6 +14,8 @@ import java.io.IOException;
 @WebServlet(name = "StaffLoginServlet", urlPatterns = {"/admin/login", "/support/login"})
 public class StaffLoginServlet extends HttpServlet {
 
+    private static final String GENERIC_STAFF_ERR = "Thông tin đăng nhập không chính xác.";
+
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
@@ -73,28 +75,20 @@ public class StaffLoginServlet extends HttpServlet {
             }
 
             if (staffCode.isEmpty() || phone.isEmpty() || password.isEmpty()) {
-                forwardAdminError(request, response, adminType, staffCode, phone,
-                        "Vui lòng nhập đầy đủ Mã số nhân viên, Số điện thoại và Mật khẩu.");
+                forwardAdminError(request, response, adminType, staffCode, phone, GENERIC_STAFF_ERR);
                 return;
             }
 
             User user = UserStore.findStaffByCodeAndPhone(staffCode, phone);
-            if (user == null || !UserStore.hashPassword(password).equals(user.getPasswordHash())) {
-                forwardAdminError(request, response, adminType, staffCode, phone,
-                        "Mã nhân viên, số điện thoại hoặc mật khẩu không chính xác.");
-                return;
-            }
-
-            if (!adminType.equals(user.getRole())) {
-                String expectedLabel = "ADMIN".equals(adminType) ? "Super Admin" : "Quản trị viên Vận hành";
-                forwardAdminError(request, response, adminType, staffCode, phone,
-                        "Mã nhân viên " + staffCode + " không thuộc nhóm quyền " + expectedLabel + ". Vui lòng chọn đúng phân hệ.");
+            if (user == null
+                    || !UserStore.hashPassword(password).equals(user.getPasswordHash())
+                    || !adminType.equals(user.getRole())) {
+                forwardAdminError(request, response, adminType, staffCode, phone, GENERIC_STAFF_ERR);
                 return;
             }
 
             if ("REJECTED".equals(user.getApprovalStatus()) || "SUSPENDED".equals(user.getApprovalStatus())) {
-                forwardAdminError(request, response, adminType, staffCode, phone,
-                        "Tài khoản nội bộ này hiện đang bị tạm khóa.");
+                forwardAdminError(request, response, adminType, staffCode, phone, GENERIC_STAFF_ERR);
                 return;
             }
 
@@ -117,27 +111,20 @@ public class StaffLoginServlet extends HttpServlet {
             }
 
             if (staffCode.isEmpty() || phone.isEmpty() || password.isEmpty()) {
-                forwardSupportError(request, response, staffCode, phone,
-                        "Vui lòng nhập đầy đủ Mã nhân viên CSKH, Số điện thoại và Mật khẩu.");
+                forwardSupportError(request, response, staffCode, phone, GENERIC_STAFF_ERR);
                 return;
             }
 
             User user = UserStore.findStaffByCodeAndPhone(staffCode, phone);
-            if (user == null || !UserStore.hashPassword(password).equals(user.getPasswordHash())) {
-                forwardSupportError(request, response, staffCode, phone,
-                        "Mã nhân viên CSKH, số điện thoại hoặc mật khẩu không chính xác.");
-                return;
-            }
-
-            if (!"SUPPORT".equals(user.getRole())) {
-                forwardSupportError(request, response, staffCode, phone,
-                        "Mã nhân viên " + staffCode + " không thuộc Đội ngũ Hỗ trợ (CSKH).");
+            if (user == null
+                    || !UserStore.hashPassword(password).equals(user.getPasswordHash())
+                    || !"SUPPORT".equals(user.getRole())) {
+                forwardSupportError(request, response, staffCode, phone, GENERIC_STAFF_ERR);
                 return;
             }
 
             if ("REJECTED".equals(user.getApprovalStatus()) || "SUSPENDED".equals(user.getApprovalStatus())) {
-                forwardSupportError(request, response, staffCode, phone,
-                        "Tài khoản nhân viên CSKH này hiện đang bị tạm khóa.");
+                forwardSupportError(request, response, staffCode, phone, GENERIC_STAFF_ERR);
                 return;
             }
 

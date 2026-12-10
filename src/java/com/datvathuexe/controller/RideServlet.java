@@ -48,7 +48,9 @@ public class RideServlet extends HttpServlet {
             }
             request.setAttribute("rides", RideStore.findByCustomerId(user.getId()));
             request.getRequestDispatcher("/WEB-INF/views/customer/rides.jsp").forward(request, response);
+            return;
         }
+        response.sendError(HttpServletResponse.SC_NOT_FOUND);
     }
 
     @Override
@@ -87,12 +89,27 @@ public class RideServlet extends HttpServlet {
                 return;
             }
             response.sendRedirect(ctx + "/customer/rides");
+            return;
         }
+        response.sendError(HttpServletResponse.SC_NOT_FOUND);
     }
 
     private void handleDriverList(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         String province = trimSafe(request.getParameter("province"));
+        HttpSession locSession = request.getSession(false);
+
+        // Tự động lọc đúng khu vực khách đã định vị/chọn nếu URL không truyền tỉnh khác
+        if (province.isEmpty() && locSession != null) {
+            String savedProv = (String) locSession.getAttribute("USER_PROVINCE_NAME");
+            if (savedProv != null && !savedProv.trim().isEmpty()) {
+                province = savedProv.trim();
+            }
+        }
+        if ("ALL".equalsIgnoreCase(province)) {
+            province = "";
+        }
+
         String vehicleClass = trimSafe(request.getParameter("vehicleClass"));
         String tripType = trimSafe(request.getParameter("tripType"));
         if (!"ROUND_TRIP".equals(tripType) && !"AIRPORT".equals(tripType)) tripType = "ONE_WAY";
@@ -101,8 +118,9 @@ public class RideServlet extends HttpServlet {
         LocalDateTime pickupTime = parseTimeOrDefault(request.getParameter("pickupTime"),
                 LocalDateTime.now().plusHours(2).withMinute(0).withSecond(0).withNano(0));
 
-        List availableCards = new ArrayList<>();
-        List busyCards = new ArrayList<>();
+        // ĐÃ SỬA: List<Map<String, Object>> thay vì List>
+        List<Map<String, Object>> availableCards = new ArrayList<>();
+        List<Map<String, Object>> busyCards = new ArrayList<>();
 
         for (DriverProfile d : DriverStore.getAll()) {
             if (!province.isEmpty() && !province.equals(d.getProvinceName())) continue;
@@ -127,13 +145,13 @@ public class RideServlet extends HttpServlet {
         }
 
         // Ưu tiên tài xế sẵn sàng + độ chuyên cần cao lên đầu
-       availableCards.sort((a, b) -> {
-            DriverProfile da = (DriverProfile) ((Map) a).get("driver");
-            DriverProfile db = (DriverProfile) ((Map) b).get("driver");
+        availableCards.sort((a, b) -> {
+            DriverProfile da = (DriverProfile) a.get("driver");
+            DriverProfile db = (DriverProfile) b.get("driver");
             return Integer.compare(db.getDiligenceScore(), da.getDiligenceScore());
         });
 
-        List allCards = new ArrayList<>();
+        List<Map<String, Object>> allCards = new ArrayList<>();
         allCards.addAll(availableCards);
         allCards.addAll(busyCards);
 
@@ -149,6 +167,7 @@ public class RideServlet extends HttpServlet {
 
     private void handleDriverDetail(HttpServletRequest request, HttpServletResponse response,
                                     User user, String ctx) throws ServletException, IOException {
+        // Nếu có lỗi khi submit, driverId cũ vẫn được truyền qua request
         int driverId = parseIntOrDefault(request.getParameter("driverId"), 2);
         DriverProfile driver = DriverStore.findById(driverId);
         if (driver == null) {
@@ -214,7 +233,6 @@ public class RideServlet extends HttpServlet {
             return;
         }
 
-        // BẮT BUỘC KIỂM TRA LỊCH TRÌNH KHẢ THI TRƯỚC KHI ĐẶT
         RideStore.FeasibilityResult feas = RideStore.checkFeasibility(driver.getId(), tripType, distanceKm, pickupTime);
         if (!feas.isFeasible()) {
             request.setAttribute("rideError", feas.getReason());
@@ -246,10 +264,13 @@ public class RideServlet extends HttpServlet {
         }
 
         long finalFare = Math.max(0L, fb.subtotalBeforeVoucher - voucherDiscount);
-        if ("WALLET".equals(paymentMethod)) {
-            boolean paidOk = WalletStore.payFromWallet(user.getId(), finalFare, "NEW_RIDE",
+        
+        // Xử lý thanh toán ví (Có cơ chế rollback nếu tạo chuyến thất bại)
+        boolean walletPaid = false;
+        if ("WALLET".equals(paymentMethod) && finalFare > 0) {
+            walletPaid = WalletStore.payFromWallet(user.getId(), finalFare, "NEW_RIDE",
                     "Đặt đích danh " + driver.getShortName() + " (" + pickupAddress + " → " + dropoffAddress + ")");
-            if (!paidOk) {
+            if (!walletPaid) {
                 request.setAttribute("rideError", "Số dư Ví XanhDi không đủ ("
                         + String.format("%,d", WalletStore.getAvailableBalance(user.getId()))
                         + "đ). Vui lòng nạp thêm hoặc chọn Tiền mặt / VietQR.");
@@ -258,10 +279,28 @@ public class RideServlet extends HttpServlet {
             }
         }
 
-        RideStore.createDirectRide(user, driver, tripType, pickupAddress, dropoffAddress,
-                distanceKm, pickupTime, paymentMethod, voucherCode, voucherDiscount, note);
-
-        response.sendRedirect(ctx + "/customer/rides?created=1");
+               try {
+            // ĐÃ SỬA: Nhận kiểu dữ liệu là RideBooking thay vì boolean
+            com.datvathuexe.model.RideBooking created = RideStore.createDirectRide(
+                    user, driver, tripType, pickupAddress, dropoffAddress,
+                    distanceKm, pickupTime, paymentMethod, voucherCode, voucherDiscount, note);
+            
+            if (created == null) {
+                throw new IllegalStateException("Không thể lưu chuyến đi vào hệ thống.");
+            }
+            
+            // Tạo thành công
+            response.sendRedirect(ctx + "/customer/rides?created=1");
+            
+        } catch (Exception e) {
+            // Nếu có lỗi tạo chuyến, tiến hành hoàn tiền ví
+            if (walletPaid) {
+                WalletStore.refundToWallet(user.getId(), finalFare, "ROLLBACK_RIDE", 
+                        "Hoàn tiền do lỗi tạo chuyến đi: " + e.getMessage());
+            }
+            request.setAttribute("rideError", "Có lỗi xảy ra khi tạo chuyến: " + e.getMessage());
+            handleDriverDetail(request, response, user, ctx);
+        }
     }
 
     private User getCurrentUser(HttpServletRequest request) {
@@ -270,10 +309,12 @@ public class RideServlet extends HttpServlet {
     }
 
     private int parseIntOrDefault(String val, int def) {
+        if (val == null || val.trim().isEmpty()) return def;
         try { return Integer.parseInt(val.trim()); } catch (Exception e) { return def; }
     }
 
     private LocalDateTime parseTimeOrDefault(String val, LocalDateTime def) {
+        if (val == null || val.trim().isEmpty()) return def;
         try { return LocalDateTime.parse(val.trim()); } catch (Exception e) { return def; }
     }
 

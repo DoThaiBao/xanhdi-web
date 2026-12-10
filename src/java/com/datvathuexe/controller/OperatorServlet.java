@@ -7,6 +7,7 @@ import com.datvathuexe.model.User;
 import com.datvathuexe.util.DBConnection;
 import com.datvathuexe.util.DriverStore;
 import com.datvathuexe.util.NotificationStore;
+import com.datvathuexe.util.PlatformRevenueStore;
 import com.datvathuexe.util.RentalStore;
 import com.datvathuexe.util.RideStore;
 import com.datvathuexe.util.UserStore;
@@ -43,6 +44,9 @@ public class OperatorServlet extends HttpServlet {
             return;
         }
 
+        // Tự động quét giải ngân 24h trước khi thống kê
+        WalletStore.processAllMaturedHolds();
+
         List<User> allUsers = UserStore.getAll();
         List<User> pendingProfiles = new ArrayList<>();
         for (User u : allUsers) {
@@ -73,6 +77,8 @@ public class OperatorServlet extends HttpServlet {
             }
         }
 
+        PlatformRevenueStore.RevenueSummary revSummary = PlatformRevenueStore.getSummary();
+
         request.setAttribute("allUsers", allUsers);
         request.setAttribute("pendingProfiles", pendingProfiles);
         request.setAttribute("drivers", drivers);
@@ -82,6 +88,8 @@ public class OperatorServlet extends HttpServlet {
         request.setAttribute("grossRevenue", grossRental + grossRide);
         request.setAttribute("platformFeeIncome", feeRental + feeRide);
         request.setAttribute("totalSystemEscrow", WalletStore.getTotalSystemEscrow());
+        request.setAttribute("revSummary", revSummary);
+        request.setAttribute("revenueLedger", PlatformRevenueStore.getRecentLedger(20));
 
         request.getRequestDispatcher("/WEB-INF/views/operator/dashboard.jsp").forward(request, response);
     }
@@ -100,6 +108,18 @@ public class OperatorServlet extends HttpServlet {
         }
 
         String action = trim(request.getParameter("action"));
+
+        // 0. Quét giải ngân 24h / Test qua 24h
+        if ("settle24hNow".equals(action)) {
+            int settled = WalletStore.processAllMaturedHolds();
+            response.sendRedirect(ctx + "/operator/dashboard?msg=settled&count=" + settled);
+            return;
+        }
+        if ("demoFastForward24h".equals(action)) {
+            int settled = WalletStore.fastForwardAll24hForDemo();
+            response.sendRedirect(ctx + "/operator/dashboard?msg=demo_settled&count=" + settled);
+            return;
+        }
 
         // 1. Duyệt hồ sơ & xác minh GPLX
         if ("verifyUser".equals(action)) {

@@ -89,10 +89,9 @@ public class LoginServlet extends HttpServlet {
         String phone    = request.getParameter("phone") == null ? "" : request.getParameter("phone").trim();
         String password = request.getParameter("password") == null ? "" : request.getParameter("password");
 
-        // Kiểm tra kết nối CSDL trước tiên — không báo sai mật khẩu khi mất kết nối server
         if (!DBConnection.isDatabaseReachable()) {
             request.setAttribute("dbOffline", true);
-            forwardError(request, response, formJsp, phone, DBConnection.DB_OFFLINE_MSG, null, null);
+            forwardError(request, response, formJsp, phone, DBConnection.DB_OFFLINE_MSG);
             return;
         }
 
@@ -103,41 +102,36 @@ public class LoginServlet extends HttpServlet {
         if (lockedUntil != null && now < lockedUntil) {
             long waitSec = (lockedUntil - now) / 1000 + 1;
             forwardError(request, response, formJsp, phone,
-                    "Bạn đã nhập sai quá 5 lần. Vui lòng thử lại sau " + waitSec + " giây.", null, null);
+                    "Bạn đã nhập sai quá 5 lần. Vui lòng thử lại sau " + waitSec + " giây.");
             return;
         }
 
         if (!PHONE_PATTERN.matcher(phone).matches() || password.isEmpty()) {
             forwardError(request, response, formJsp, phone,
-                    "Vui lòng nhập số điện thoại hợp lệ (10 chữ số) và mật khẩu.", null, null);
+                    "Số điện thoại hoặc mật khẩu chưa chính xác.");
             return;
         }
 
         User user = UserStore.findByPhone(phone);
         String hashedInput = UserStore.hashPassword(password);
-        if (user == null || !hashedInput.equals(user.getPasswordHash())) {
+
+        // Gộp kiểm tra tồn tại, mật khẩu và đúng vai trò vào MỘT nhánh duy nhất
+        // Không tiết lộ vai trò hay đường dẫn cổng đăng nhập khác
+        if (user == null
+                || !hashedInput.equals(user.getPasswordHash())
+                || !expectedRole.equals(user.getRole())) {
             int fails = recordLoginFail(session, now);
             int remain = MAX_LOGIN_FAILS - fails;
             String msg = (remain > 0)
                     ? "Số điện thoại hoặc mật khẩu chưa chính xác. Bạn còn " + remain + " lần thử."
                     : "Bạn đã nhập sai quá 5 lần. Tài khoản tạm khóa đăng nhập trong 60 giây.";
-            forwardError(request, response, formJsp, phone, msg, null, null);
-            return;
-        }
-
-        if (!expectedRole.equals(user.getRole())) {
-            String correctPortalUrl = getLoginPathByRole(user.getRole());
-            String correctPortalLabel = getRoleDisplayName(user.getRole());
-            forwardError(request, response, formJsp, phone,
-                    "Số điện thoại này thuộc tài khoản " + correctPortalLabel + ". Vui lòng đăng nhập tại đúng cổng dành cho vai trò của bạn.",
-                    correctPortalUrl, "Chuyển sang cổng " + correctPortalLabel);
+            forwardError(request, response, formJsp, phone, msg);
             return;
         }
 
         if ("REJECTED".equals(user.getApprovalStatus()) || "SUSPENDED".equals(user.getApprovalStatus())) {
             forwardError(request, response, formJsp, phone,
-                    "Tài khoản của bạn hiện đang bị khóa hoặc chưa được phê duyệt. Vui lòng liên hệ đội ngũ hỗ trợ.",
-                    null, null);
+                    "Tài khoản hiện không thể đăng nhập. Vui lòng liên hệ bộ phận hỗ trợ.");
             return;
         }
 
@@ -161,13 +155,10 @@ public class LoginServlet extends HttpServlet {
     }
 
     private void forwardError(HttpServletRequest request, HttpServletResponse response,
-                              String formJsp, String phone, String error,
-                              String redirectPortalUrl, String redirectPortalLabel)
+                              String formJsp, String phone, String error)
             throws ServletException, IOException {
         request.setAttribute("error", error);
         request.setAttribute("fPhone", phone);
-        request.setAttribute("redirectPortalUrl", redirectPortalUrl);
-        request.setAttribute("redirectPortalLabel", redirectPortalLabel);
         request.getRequestDispatcher(formJsp).forward(request, response);
     }
 
@@ -185,22 +176,5 @@ public class LoginServlet extends HttpServlet {
         } else {
             response.sendRedirect(ctx + "/home");
         }
-    }
-
-    private String getLoginPathByRole(String role) {
-        if ("DRIVER".equals(role)) return "/login/driver";
-        if ("OWNER".equals(role)) return "/login/owner";
-        if ("OPERATOR".equals(role) || "ADMIN".equals(role)) return "/admin/login";
-        if ("SUPPORT".equals(role)) return "/support/login";
-        return "/login";
-    }
-
-    private String getRoleDisplayName(String role) {
-        if ("DRIVER".equals(role)) return "Đối tác Tài xế";
-        if ("OWNER".equals(role)) return "Đối tác Cho thuê xe";
-        if ("OPERATOR".equals(role)) return "Quản trị viên Vận hành";
-        if ("ADMIN".equals(role)) return "Super Admin";
-        if ("SUPPORT".equals(role)) return "Đội ngũ Hỗ trợ (CSKH)";
-        return "Khách hàng";
     }
 }

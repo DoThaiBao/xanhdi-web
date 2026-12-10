@@ -30,7 +30,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Map;
-import java.util.UUID;
+import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
 
 @WebServlet(
     name = "ZaloPayPaymentServlet",
@@ -39,7 +40,9 @@ import java.util.UUID;
         "/api/zalopay/callback",
         "/api/zalopay/status",
         "/api/zalopay/finalize",
-        "/api/zalopay/return"
+        "/api/zalopay/return",
+        "/api/zalopay/active",
+        "/api/zalopay/cancel"
     }
 )
 public class ZaloPayPaymentServlet extends HttpServlet {
@@ -48,12 +51,18 @@ public class ZaloPayPaymentServlet extends HttpServlet {
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         String path = request.getServletPath();
-        if ("/api/zalopay/status".equals(path)) {
-            handleStatus(request, response);
-            return;
-        }
-        if ("/api/zalopay/return".equals(path)) {
-            handleReturnPage(request, response);
+        switch (path) {
+            case "/api/zalopay/status":
+                handleStatus(request, response);
+                break;
+            case "/api/zalopay/active":
+                handleActive(request, response);
+                break;
+            case "/api/zalopay/return":
+                handleReturnPage(request, response);
+                break;
+            default:
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
         }
     }
 
@@ -62,7 +71,6 @@ public class ZaloPayPaymentServlet extends HttpServlet {
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
         String path = request.getServletPath();
-
         switch (path) {
             case "/api/zalopay/create":
                 handleCreate(request, response);
@@ -73,11 +81,15 @@ public class ZaloPayPaymentServlet extends HttpServlet {
             case "/api/zalopay/finalize":
                 handleFinalize(request, response);
                 break;
+            case "/api/zalopay/cancel":
+                handleCancel(request, response);
+                break;
             default:
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
         }
     }
 
+    // 1. TẠO HOẶC TÁI SỬ DỤNG PHIÊN QR ZALOPAY (CHỐNG SPAM LÀM PHÌNH CSDL)
     private void handleCreate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setContentType("application/json;charset=UTF-8");
 
@@ -93,11 +105,29 @@ public class ZaloPayPaymentServlet extends HttpServlet {
             return;
         }
 
+        // Kiểm tra phiên đang mở hoặc vừa thanh toán xong chưa chốt của user này
+        ZaloPayTx existing = ZaloPayStore.findActiveByUser(user.getId());
+        if (existing != null) {
+            if ("PENDING".equals(existing.status)) {
+                syncPendingWithZaloPay(existing);
+            }
+            if ("VERIFIED_PAID".equals(existing.status)) {
+                ZaloPayPaymentService.QueryResult checkReal = ZaloPayPaymentService.queryOrder(existing.appTransId);
+                if (checkReal.ok && checkReal.returnCode == 1 && checkReal.amount == existing.amount) {
+                    writeTxJson(response, existing, true, "Giao dịch trước đã thanh toán thành công! Đang mở để hoàn tất xuất hóa đơn.");
+                    return;
+                } else {
+                    ZaloPayStore.markFailedOrExpired(existing.appTransId, "FAILED", checkReal.returnCode,
+                            "Phiên cũ không khớp đối soát ZaloPay.");
+                    existing = null;
+                }
+            }
+        }
+
         String bizType = safeTrim(request.getParameter("type")).toUpperCase();
         ZaloPayTx tx = new ZaloPayTx();
         tx.userId = user.getId();
         tx.bizType = bizType;
-        String serviceLabel = "Thanh toán XanhDi";
 
         if ("TOPUP".equals(bizType)) {
             long amount = parseLong(request.getParameter("amount"));
@@ -108,7 +138,6 @@ public class ZaloPayPaymentServlet extends HttpServlet {
             tx.amount = amount;
             tx.description = "Nap vi XanhDi - " + user.getPhone();
             tx.returnTo = safeTrim(request.getParameter("returnTo"));
-            serviceLabel = "Nạp Ví XanhDi";
 
         } else if ("CHECKOUT".equals(bizType)) {
             @SuppressWarnings("unchecked")
@@ -173,7 +202,6 @@ public class ZaloPayPaymentServlet extends HttpServlet {
             tx.deliveryAddress = deliveryAddress;
             tx.voucherCode = safeVoucher > 0 ? voucherCode : null;
             tx.voucherDiscount = safeVoucher;
-            serviceLabel = "Thuê xe tự lái";
 
         } else if ("RIDE".equals(bizType)) {
             int driverId = (int) parseLong(request.getParameter("driverId"));
@@ -202,7 +230,6 @@ public class ZaloPayPaymentServlet extends HttpServlet {
                 writeJson(response, "{\"ok\":false,\"message\":\"Thời gian đón không hợp lệ.\"}");
                 return;
             }
-
             if (pickupAddress.isEmpty() || dropoffAddress.isEmpty()) {
                 writeJson(response, "{\"ok\":false,\"message\":\"Vui lòng nhập đầy đủ điểm đón và điểm đến.\"}");
                 return;
@@ -220,18 +247,14 @@ public class ZaloPayPaymentServlet extends HttpServlet {
 
             String voucherCode = safeTrim(request.getParameter("voucherCode")).toUpperCase();
             RideStore.FareBreakdown fb = RideStore.calculateFare(tripType, driver.getVehicleClass(), distanceKm);
-            long voucherDiscount = 0L;
-            if (!voucherCode.isEmpty()) {
-                VoucherStore.VoucherResult vr = VoucherStore.validateAndCalc(
-                        voucherCode, "BANK", fb.baseFare, fb.evDiscount, fb.subtotalBeforeVoucher);
-                if (!vr.valid) {
-                    writeJson(response, "{\"ok\":false,\"message\":\"" + ZaloPayConfig.escJson(vr.message) + "\"}");
-                    return;
-                }
-                voucherDiscount = vr.discountAmount;
+            VoucherStore.VoucherResult vr = VoucherStore.validateAndCalc(
+                    voucherCode, "BANK", fb.baseFare, fb.evDiscount, fb.subtotalBeforeVoucher);
+            if (!vr.valid) {
+                writeJson(response, "{\"ok\":false,\"message\":\"" + ZaloPayConfig.escJson(vr.message) + "\"}");
+                return;
             }
 
-            long finalFare = Math.max(0L, fb.subtotalBeforeVoucher - voucherDiscount);
+            long finalFare = Math.max(0L, fb.subtotalBeforeVoucher - vr.discountAmount);
             if (finalFare < ZaloPayConfig.MIN_AMOUNT || finalFare > ZaloPayConfig.MAX_AMOUNT) {
                 writeJson(response, "{\"ok\":false,\"message\":\"Cước chuyến thanh toán qua ZaloPay phải từ 1.000đ đến 50.000.000đ.\"}");
                 return;
@@ -246,17 +269,41 @@ public class ZaloPayPaymentServlet extends HttpServlet {
             tx.distanceKm = distanceKm;
             tx.startTime = pickupTime;
             tx.rideNote = note;
-            tx.voucherCode = voucherDiscount > 0 ? voucherCode : null;
-            tx.voucherDiscount = voucherDiscount;
-            serviceLabel = "Đặt xe có tài xế";
+            tx.voucherCode = vr.discountAmount > 0 ? voucherCode : null;
+            tx.voucherDiscount = vr.discountAmount;
 
         } else {
             writeJson(response, "{\"ok\":false,\"message\":\"Loại giao dịch không hợp lệ.\"}");
             return;
         }
 
-        String randPart = UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
-        tx.appTransId = ZaloPayConfig.todayYyMmDd() + "_" + randPart;
+        // CHỐNG SPAM CSDL: nếu đã có phiên PENDING còn hạn -> tái sử dụng nếu cùng đơn, hoặc chặn nếu khác đơn
+        if (existing != null && "PENDING".equals(existing.status)) {
+            boolean sameOrder = Objects.equals(existing.bizType, tx.bizType)
+                    && existing.amount == tx.amount
+                    && Objects.equals(existing.carId, tx.carId)
+                    && Objects.equals(existing.driverId, tx.driverId);
+
+            if (sameOrder) {
+                writeTxJson(response, existing, true, "Đang mở lại mã QR ZaloPay còn hạn (không tạo trùng).");
+                return;
+            } else {
+                writeJson(response, "{"
+                        + "\"ok\":false,"
+                        + "\"hasActivePending\":true,"
+                        + "\"activeOrderId\":\"" + ZaloPayConfig.escJson(existing.appTransId) + "\","
+                        + "\"message\":\"Bạn đang có 1 giao dịch ZaloPay chờ thanh toán ("
+                        + ZaloPayConfig.escJson(existing.description) + " - "
+                        + String.format("%,d", existing.amount)
+                        + "đ). Vui lòng tiếp tục thanh toán ở góc dưới màn hình hoặc hủy phiên cũ trước khi tạo mã mới.\""
+                        + "}");
+                return;
+            }
+        }
+
+        // Tạo mã app_trans_id chuẩn số yyMMdd_xxxxxx của ZaloPay v2
+        int randNum = ThreadLocalRandom.current().nextInt(100_000, 999_999);
+        tx.appTransId = ZaloPayConfig.todayYyMmDd() + "_" + randNum;
 
         String baseUrl = buildBaseUrl(request);
         String redirectUrl = baseUrl + "/api/zalopay/return";
@@ -269,43 +316,97 @@ public class ZaloPayPaymentServlet extends HttpServlet {
         ZaloPayPaymentService.CreateResult res = ZaloPayPaymentService.createOrder(
                 tx.appTransId, appUser, tx.amount, tx.description, callbackUrl, redirectUrl);
 
-        String qrPayload;
-        if (res.ok && (!res.qrCode.isEmpty() || !res.orderUrl.isEmpty())) {
-            tx.zpTransToken = res.zpTransToken;
-            tx.orderUrl = res.orderUrl;
-            tx.qrCode = res.qrCode;
-            qrPayload = !tx.qrCode.isEmpty() ? tx.qrCode : tx.orderUrl;
-        } else {
-            tx.zpTransToken = "ZLP_SBX_" + tx.appTransId;
-            tx.orderUrl = baseUrl + "/api/zalopay/return?apptransid="
-                    + URLEncoder.encode(tx.appTransId, StandardCharsets.UTF_8) + "&status=0";
-            tx.qrCode = "XANHDI|ZALOPAY|" + tx.appTransId + "|" + tx.amount;
-            qrPayload = tx.orderUrl;
+        if (!res.ok) {
+            writeJson(response, "{\"ok\":false,\"message\":\"" + ZaloPayConfig.escJson(res.returnMessage) + "\"}");
+            return;
         }
+
+        tx.zpTransToken = res.zpTransToken;
+        tx.orderUrl = res.orderUrl;
+        tx.qrCode = res.qrCode;
+        tx.status = "PENDING";
+        tx.createdAt = LocalDateTime.now();
 
         if (!ZaloPayStore.insertPending(tx)) {
             writeJson(response, "{\"ok\":false,\"message\":\"Không thể lưu phiên thanh toán ZaloPay vào CSDL.\"}");
             return;
         }
 
+        writeTxJson(response, tx, false, "");
+    }
+
+    // 2. API LẤY GIAO DỊCH DANG DỞ CỦA USER TRÊN MỌI TRANG (CHỐNG MẤT TRẮNG KHI THOÁT TRANG / TẮT MODAL)
+    private void handleActive(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        response.setContentType("application/json;charset=UTF-8");
+        HttpSession session = request.getSession(false);
+        User user = (session != null) ? (User) session.getAttribute("currentUser") : null;
+        if (user == null || !DBConnection.isDatabaseReachable()) {
+            writeJson(response, "{\"ok\":true,\"hasActive\":false}");
+            return;
+        }
+
+        ZaloPayTx active = ZaloPayStore.findActiveByUser(user.getId());
+        if (active == null) {
+            writeJson(response, "{\"ok\":true,\"hasActive\":false}");
+            return;
+        }
+
+        // Chủ động đồng bộ 1 nhịp với ZaloPay đề phòng khách vừa quét xong trên ZaloPayQC rồi mới quay lại web
+        syncPendingWithZaloPay(active);
+        if (!"PENDING".equals(active.status) && !"VERIFIED_PAID".equals(active.status)) {
+            writeJson(response, "{\"ok\":true,\"hasActive\":false}");
+            return;
+        }
+
+        long remain = calcRemainSeconds(active);
+        String qrPayload = (active.qrCode != null && !active.qrCode.isEmpty()) ? active.qrCode : active.orderUrl;
         String qrImgUrl = "https://api.qrserver.com/v1/create-qr-code/?size=230x230&data="
-                + URLEncoder.encode(qrPayload, StandardCharsets.UTF_8);
+                + URLEncoder.encode(qrPayload != null ? qrPayload : "", StandardCharsets.UTF_8);
 
         String json = "{"
                 + "\"ok\":true,"
+                + "\"hasActive\":true,"
                 + "\"gateway\":\"ZALOPAY\","
-                + "\"bizType\":\"" + ZaloPayConfig.escJson(tx.bizType) + "\","
-                + "\"serviceLabel\":\"" + ZaloPayConfig.escJson(serviceLabel) + "\","
-                + "\"orderId\":\"" + ZaloPayConfig.escJson(tx.appTransId) + "\","
-                + "\"amount\":" + tx.amount + ","
-                + "\"orderInfo\":\"" + ZaloPayConfig.escJson(tx.description) + "\","
-                + "\"payUrl\":\"" + ZaloPayConfig.escJson(tx.orderUrl) + "\","
+                + "\"status\":\"" + ZaloPayConfig.escJson(active.status) + "\","
+                + "\"orderId\":\"" + ZaloPayConfig.escJson(active.appTransId) + "\","
+                + "\"zpTransId\":\"" + ZaloPayConfig.escJson(active.zpTransId) + "\","
+                + "\"bizType\":\"" + ZaloPayConfig.escJson(active.bizType) + "\","
+                + "\"serviceLabel\":\"" + ZaloPayConfig.escJson(resolveServiceLabel(active.bizType)) + "\","
+                + "\"amount\":" + active.amount + ","
+                + "\"orderInfo\":\"" + ZaloPayConfig.escJson(active.description) + "\","
+                + "\"payUrl\":\"" + ZaloPayConfig.escJson(active.orderUrl) + "\","
                 + "\"qrImgUrl\":\"" + ZaloPayConfig.escJson(qrImgUrl) + "\","
-                + "\"expiresIn\":300"
+                + "\"expiresIn\":" + remain
                 + "}";
         writeJson(response, json);
     }
 
+    // 3. HỦY PHIÊN PENDING CŨ KHI NGƯỜI DÙNG MUỐN ĐỔI ĐƠN KHÁC
+    private void handleCancel(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        response.setContentType("application/json;charset=UTF-8");
+        HttpSession session = request.getSession(false);
+        User user = (session != null) ? (User) session.getAttribute("currentUser") : null;
+        if (user == null) {
+            writeJson(response, "{\"ok\":false,\"message\":\"Vui lòng đăng nhập.\"}");
+            return;
+        }
+        String orderId = safeTrim(request.getParameter("orderId"));
+        ZaloPayTx tx = ZaloPayStore.findByAppTransId(orderId);
+        if (tx == null || tx.userId != user.getId()) {
+            writeJson(response, "{\"ok\":false,\"message\":\"Không tìm thấy phiên giao dịch.\"}");
+            return;
+        }
+        // Kiểm tra lần cuối với ZaloPay: nếu khách đã chuyển tiền rồi thì KHÔNG được hủy!
+        syncPendingWithZaloPay(tx);
+        if ("VERIFIED_PAID".equals(tx.status)) {
+            writeJson(response, "{\"ok\":false,\"alreadyPaid\":true,\"message\":\"Giao dịch này đã được ZaloPay xác nhận thanh toán thành công, không thể hủy! Vui lòng bấm Hoàn tất.\"}");
+            return;
+        }
+        boolean cancelled = ZaloPayStore.cancelPending(orderId, user.getId());
+        writeJson(response, "{\"ok\":" + cancelled + ",\"message\":\"" + (cancelled ? "Đã hủy phiên chờ thanh toán." : "Không thể hủy phiên này.") + "\"}");
+    }
+
+    // 4. WEBHOOK CALLBACK TỪ ZALOPAY
     private void handleCallback(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setContentType("application/json;charset=UTF-8");
         StringBuilder sb = new StringBuilder();
@@ -314,7 +415,6 @@ public class ZaloPayPaymentServlet extends HttpServlet {
             while ((line = br.readLine()) != null) sb.append(line);
         }
         String rawBody = sb.toString();
-
         String dataJson = ZaloPayConfig.extractJsonString(rawBody, "data");
         String mac = ZaloPayConfig.extractJsonString(rawBody, "mac");
 
@@ -332,19 +432,18 @@ public class ZaloPayPaymentServlet extends HttpServlet {
             writeJson(response, "{\"return_code\":0,\"return_message\":\"order not found\"}");
             return;
         }
-
         if (cbAmount != tx.amount) {
             writeJson(response, "{\"return_code\":-1,\"return_message\":\"invalid amount\"}");
             return;
         }
 
-        ZaloPayStore.markVerifiedPaid(appTransId, zpTransId, 1, "Đã xác nhận thanh toán qua ZaloPay");
+        ZaloPayStore.markVerifiedPaid(appTransId, zpTransId, 1, "ZaloPay đã xác nhận thanh toán thành công.");
         writeJson(response, "{\"return_code\":1,\"return_message\":\"success\"}");
     }
 
+    // 5. POLLING TRẠNG THÁI (ĐỐI SOÁT TRỰC TIẾP VỚI ZALOPAY QUERY API)
     private void handleStatus(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setContentType("application/json;charset=UTF-8");
-
         HttpSession session = request.getSession(false);
         User user = (session != null) ? (User) session.getAttribute("currentUser") : null;
         if (user == null) {
@@ -359,35 +458,12 @@ public class ZaloPayPaymentServlet extends HttpServlet {
             return;
         }
 
-        if ("PENDING".equals(tx.status)) {
-            if (tx.createdAt != null && Duration.between(tx.createdAt, LocalDateTime.now()).toMinutes() >= 10) {
-                ZaloPayStore.markFailedOrExpired(appTransId, "EXPIRED", 3, "Mã QR ZaloPay đã hết hạn.");
-                tx.status = "EXPIRED";
-                tx.returnMessage = "Mã QR ZaloPay đã hết hạn. Vui lòng tạo mã mới.";
-            } else {
-                boolean isSandboxFallback = tx.zpTransToken != null && tx.zpTransToken.startsWith("ZLP_SBX_");
-                if (!isSandboxFallback) {
-                    ZaloPayPaymentService.QueryResult qr = ZaloPayPaymentService.queryOrder(appTransId);
-                    if (qr.ok) {
-                        if (qr.returnCode == 1 && qr.amount == tx.amount) {
-                            ZaloPayStore.markVerifiedPaid(appTransId, qr.zpTransId, qr.returnCode, qr.returnMessage);
-                            tx.status = "VERIFIED_PAID";
-                            tx.zpTransId = qr.zpTransId;
-                            tx.returnMessage = "Đã nhận thanh toán thành công từ ZaloPay.";
-                        } else if (qr.returnCode == 2 && !qr.isProcessing) {
-                            ZaloPayStore.markFailedOrExpired(appTransId, "FAILED", qr.returnCode, qr.returnMessage);
-                            tx.status = "FAILED";
-                            tx.returnMessage = !qr.returnMessage.isEmpty() ? qr.returnMessage : "Giao dịch ZaloPay không thành công.";
-                        }
-                    }
-                }
-            }
-        }
+        syncPendingWithZaloPay(tx);
 
         String json = "{"
                 + "\"ok\":true,"
                 + "\"status\":\"" + ZaloPayConfig.escJson(tx.status) + "\","
-                + "\"momoTransId\":\"" + ZaloPayConfig.escJson(tx.zpTransId) + "\","
+                + "\"zpTransId\":\"" + ZaloPayConfig.escJson(tx.zpTransId) + "\","
                 + "\"amount\":" + tx.amount + ","
                 + "\"redirectUrl\":\"" + ZaloPayConfig.escJson(tx.redirectUrl) + "\","
                 + "\"message\":\"" + ZaloPayConfig.escJson(tx.returnMessage) + "\""
@@ -395,6 +471,7 @@ public class ZaloPayPaymentServlet extends HttpServlet {
         writeJson(response, json);
     }
 
+    // 6. CHỐT ĐƠN & XUẤT HÓA ĐƠN VÀO CSDL (KHÓA NGUYÊN TỬ CHỐNG TRÙNG)
     private void handleFinalize(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setContentType("application/json;charset=UTF-8");
 
@@ -422,18 +499,20 @@ public class ZaloPayPaymentServlet extends HttpServlet {
             return;
         }
 
+        if ("PENDING".equals(tx.status)) {
+            syncPendingWithZaloPay(tx);
+        }
+
         if (!"VERIFIED_PAID".equals(tx.status)) {
-            writeJson(response, "{\"ok\":false,\"message\":\"Giao dịch chưa được xác nhận thanh toán thành công.\"}");
+            writeJson(response, "{\"ok\":false,\"message\":\"Giao dịch chưa được ZaloPay xác nhận thanh toán thành công.\"}");
             return;
         }
 
-        boolean isSandboxFallback = tx.zpTransToken != null && tx.zpTransToken.startsWith("ZLP_SBX_");
-        if (!isSandboxFallback) {
-            ZaloPayPaymentService.QueryResult verifyAgain = ZaloPayPaymentService.queryOrder(appTransId);
-            if (!verifyAgain.ok || verifyAgain.returnCode != 1 || verifyAgain.amount != tx.amount) {
-                writeJson(response, "{\"ok\":false,\"message\":\"Đối soát ZaloPay chưa khớp (mã " + verifyAgain.returnCode + "). Vui lòng thử lại.\"}");
-                return;
-            }
+        // Đối soát lại lần 2 trực tiếp với ZaloPay trước khi ghi đơn vào MySQL
+        ZaloPayPaymentService.QueryResult verifyAgain = ZaloPayPaymentService.queryOrder(appTransId);
+        if (!verifyAgain.ok || verifyAgain.returnCode != 1 || verifyAgain.amount != tx.amount) {
+            writeJson(response, "{\"ok\":false,\"message\":\"Đối soát ZaloPay chưa khớp (mã " + verifyAgain.returnCode + "). Vui lòng thử lại.\"}");
+            return;
         }
 
         if (!ZaloPayStore.claimForFinalization(appTransId, user.getId())) {
@@ -460,8 +539,8 @@ public class ZaloPayPaymentServlet extends HttpServlet {
 
                 NotificationStore.push(
                         user.getId(),
-                        "Nạp tiền thành công",
-                        "Đã cộng +" + String.format("%,d", tx.amount) + "đ vào Ví XanhDi qua ZaloPay (Mã GD: " + tx.zpTransId + ").",
+                        "Nạp tiền ZaloPay thành công",
+                        "Đã cộng +" + String.format("%,d", tx.amount) + "đ vào Ví XanhDi (Mã GD: " + tx.zpTransId + ").",
                         "/wallet"
                 );
                 writeJson(response, "{\"ok\":true,\"redirectUrl\":\"" + ZaloPayConfig.escJson(redirect) + "\",\"message\":\"Nạp tiền vào ví thành công!\"}");
@@ -498,7 +577,7 @@ public class ZaloPayPaymentServlet extends HttpServlet {
 
                 NotificationStore.push(
                         user.getId(),
-                        "Thanh toán thành công đơn #" + order.getOrderCode(),
+                        "Thanh toán ZaloPay thành công #" + order.getOrderCode(),
                         "Đã thanh toán " + String.format("%,d", tx.amount) + "đ qua ZaloPay (Mã GD: " + tx.zpTransId + ").",
                         invUrl
                 );
@@ -553,30 +632,18 @@ public class ZaloPayPaymentServlet extends HttpServlet {
         }
     }
 
+    // 7. TRANG ĐÓN REDIRECT TỪ CỔNG ZALOPAY
     private void handleReturnPage(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setContentType("text/html;charset=UTF-8");
         String appTransId = safeTrim(request.getParameter("apptransid"));
         if (appTransId.isEmpty()) appTransId = safeTrim(request.getParameter("app_trans_id"));
-        String statusParam = safeTrim(request.getParameter("status"));
-        String zpTransId = safeTrim(request.getParameter("zp_trans_id"));
 
         boolean paidConfirmed = false;
-        if (!appTransId.isEmpty() && "1".equals(statusParam)) {
+        if (!appTransId.isEmpty()) {
             ZaloPayTx tx = ZaloPayStore.findByAppTransId(appTransId);
             if (tx != null) {
-                boolean isSandboxFallback = tx.zpTransToken != null && tx.zpTransToken.startsWith("ZLP_SBX_");
-                if (isSandboxFallback) {
-                    String refTrans = !zpTransId.isEmpty() ? zpTransId : ("ZLP" + System.currentTimeMillis());
-                    ZaloPayStore.markVerifiedPaid(appTransId, refTrans, 1, "Đã xác nhận thanh toán ZaloPay");
-                    paidConfirmed = true;
-                } else {
-                    ZaloPayPaymentService.QueryResult qr = ZaloPayPaymentService.queryOrder(appTransId);
-                    if (qr.ok && qr.returnCode == 1 && qr.amount == tx.amount) {
-                        ZaloPayStore.markVerifiedPaid(appTransId,
-                                !qr.zpTransId.isEmpty() ? qr.zpTransId : zpTransId, 1, "Đã xác nhận thanh toán ZaloPay");
-                        paidConfirmed = true;
-                    }
-                }
+                syncPendingWithZaloPay(tx);
+                paidConfirmed = "VERIFIED_PAID".equals(tx.status) || "COMPLETED".equals(tx.status);
             }
         }
 
@@ -587,12 +654,77 @@ public class ZaloPayPaymentServlet extends HttpServlet {
                 + "<body class='bg-light d-flex align-items-center justify-content-center min-vh-100 p-3'>"
                 + "<div class='bg-white rounded-4 shadow-sm p-4 text-center' style='max-width:420px;width:100%;'>"
                 + (paidConfirmed
-                    ? "<h4 class='fw-bold text-success mb-2'>Đã xác nhận thanh toán ZaloPay</h4>"
-                      + "<p class='small text-secondary mb-3'>Vui lòng quay lại trang <strong>XanhDi</strong> để bấm nút <strong>Xác nhận hoàn tất</strong>.</p>"
-                    : "<h4 class='fw-bold text-warning mb-2'>Đang chờ thanh toán ZaloPay</h4>"
-                      + "<p class='small text-secondary mb-3'>Giao dịch chưa được xác nhận thanh toán thành công trên cổng ZaloPay.</p>")
+                    ? "<h4 class='fw-bold text-success mb-2'>ZaloPay đã xác nhận thanh toán!</h4>"
+                      + "<p class='small text-secondary mb-3'>Vui lòng quay lại tab <strong>XanhDi</strong> để hoàn tất và xuất hóa đơn.</p>"
+                    : "<h4 class='fw-bold text-warning mb-2'>Giao dịch đang chờ hoặc chưa hoàn tất</h4>"
+                      + "<p class='small text-secondary mb-3'>Nếu bạn vừa chuyển tiền, vui lòng quay lại tab <strong>XanhDi</strong> để hệ thống tự đối soát.</p>")
                 + "<button type='button' onclick='window.close()' class='btn btn-primary w-100'>Đóng cửa sổ</button>"
                 + "</div></body></html>");
+    }
+
+    /** Hỏi trực tiếp ZaloPay Query API và cập nhật trạng thái tx nếu đã thanh toán / thất bại / hết hạn */
+    private void syncPendingWithZaloPay(ZaloPayTx tx) {
+        if (tx == null || !"PENDING".equals(tx.status)) return;
+
+        ZaloPayPaymentService.QueryResult qr = ZaloPayPaymentService.queryOrder(tx.appTransId);
+        if (qr.ok) {
+            if (qr.returnCode == 1 && qr.amount == tx.amount) {
+                ZaloPayStore.markVerifiedPaid(tx.appTransId, qr.zpTransId, qr.returnCode, qr.returnMessage);
+                tx.status = "VERIFIED_PAID";
+                tx.zpTransId = qr.zpTransId;
+                tx.returnMessage = "ZaloPay đã xác nhận thanh toán thành công.";
+                return;
+            }
+            if (qr.returnCode == 2 && !qr.isProcessing) {
+                ZaloPayStore.markFailedOrExpired(tx.appTransId, "FAILED", qr.returnCode, qr.returnMessage);
+                tx.status = "FAILED";
+                tx.returnMessage = !qr.returnMessage.isEmpty() ? qr.returnMessage : "Giao dịch ZaloPay đã bị hủy hoặc thất bại.";
+                return;
+            }
+        }
+
+        if (calcRemainSeconds(tx) <= 0) {
+            ZaloPayStore.markFailedOrExpired(tx.appTransId, "EXPIRED", 3, "Mã QR ZaloPay đã hết hạn.");
+            tx.status = "EXPIRED";
+            tx.returnMessage = "Mã QR ZaloPay đã hết hạn. Vui lòng tạo mã mới.";
+        }
+    }
+
+    private long calcRemainSeconds(ZaloPayTx tx) {
+        if (tx == null || tx.createdAt == null) return ZaloPayStore.PENDING_TTL_SECONDS;
+        long elapsed = Duration.between(tx.createdAt, LocalDateTime.now()).getSeconds();
+        return Math.max(0L, ZaloPayStore.PENDING_TTL_SECONDS - elapsed);
+    }
+
+    private void writeTxJson(HttpServletResponse response, ZaloPayTx tx, boolean reused, String note) throws IOException {
+        String qrPayload = (tx.qrCode != null && !tx.qrCode.isEmpty()) ? tx.qrCode : tx.orderUrl;
+        String qrImgUrl = "https://api.qrserver.com/v1/create-qr-code/?size=230x230&data="
+                + URLEncoder.encode(qrPayload != null ? qrPayload : "", StandardCharsets.UTF_8);
+
+        String json = "{"
+                + "\"ok\":true,"
+                + "\"gateway\":\"ZALOPAY\","
+                + "\"reused\":" + reused + ","
+                + "\"status\":\"" + ZaloPayConfig.escJson(tx.status) + "\","
+                + "\"zpTransId\":\"" + ZaloPayConfig.escJson(tx.zpTransId) + "\","
+                + "\"bizType\":\"" + ZaloPayConfig.escJson(tx.bizType) + "\","
+                + "\"serviceLabel\":\"" + ZaloPayConfig.escJson(resolveServiceLabel(tx.bizType)) + "\","
+                + "\"orderId\":\"" + ZaloPayConfig.escJson(tx.appTransId) + "\","
+                + "\"amount\":" + tx.amount + ","
+                + "\"orderInfo\":\"" + ZaloPayConfig.escJson(tx.description) + "\","
+                + "\"payUrl\":\"" + ZaloPayConfig.escJson(tx.orderUrl) + "\","
+                + "\"qrImgUrl\":\"" + ZaloPayConfig.escJson(qrImgUrl) + "\","
+                + "\"expiresIn\":" + calcRemainSeconds(tx) + ","
+                + "\"message\":\"" + ZaloPayConfig.escJson(note) + "\""
+                + "}";
+        writeJson(response, json);
+    }
+
+    private String resolveServiceLabel(String bizType) {
+        if ("TOPUP".equals(bizType)) return "Nạp Ví XanhDi";
+        if ("CHECKOUT".equals(bizType)) return "Thuê xe tự lái";
+        if ("RIDE".equals(bizType)) return "Đặt xe có tài xế";
+        return "Thanh toán XanhDi";
     }
 
     private String buildBaseUrl(HttpServletRequest req) {

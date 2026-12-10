@@ -6,11 +6,13 @@ import java.sql.SQLException;
 
 public class DBConnection {
     private static final String DEFAULT_URL =
-            "jdbc:mysql://localhost:3306/xanhdi_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Ho_Chi_Minh&connectTimeout=4000&socketTimeout=5000";
-    private static final String DEFAULT_USER = "root";
+            "jdbc:mysql://mysql-3e22e4be-xanhdi.e.aivencloud.com:23438/defaultdb"
+            + "?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Ho_Chi_Minh"
+            + "&sslMode=REQUIRED&connectTimeout=6000&socketTimeout=8000";
+    private static final String DEFAULT_USER = "avnadmin";
     private static final String PASSWORD_DEFAULT = "";
 
-    private static final String URL = ensureTimeouts(resolveConfig("DB_URL", DEFAULT_URL));
+    private static final String URL = ensureParams(resolveConfig("DB_URL", DEFAULT_URL));
     private static final String USER = resolveConfig("DB_USER", DEFAULT_USER);
     private static final String PASSWORD = resolveConfig("DB_PASSWORD", PASSWORD_DEFAULT);
 
@@ -20,7 +22,7 @@ public class DBConnection {
     static {
         try {
             Class.forName("com.mysql.cj.jdbc.Driver");
-            DriverManager.setLoginTimeout(4);
+            DriverManager.setLoginTimeout(6);
         } catch (ClassNotFoundException e) {
             throw new RuntimeException("Không tìm thấy MySQL JDBC Driver (mysql-connector-j)", e);
         }
@@ -38,13 +40,16 @@ public class DBConnection {
         return def;
     }
 
-    private static String ensureTimeouts(String rawUrl) {
+    private static String ensureParams(String rawUrl) {
         String result = rawUrl;
+        if (!result.contains("sslMode=")) {
+            result += (result.contains("?") ? "&" : "?") + "sslMode=REQUIRED";
+        }
         if (!result.contains("connectTimeout=")) {
-            result += (result.contains("?") ? "&" : "?") + "connectTimeout=4000";
+            result += (result.contains("?") ? "&" : "?") + "connectTimeout=6000";
         }
         if (!result.contains("socketTimeout=")) {
-            result += (result.contains("?") ? "&" : "?") + "socketTimeout=5000";
+            result += (result.contains("?") ? "&" : "?") + "socketTimeout=8000";
         }
         return result;
     }
@@ -56,7 +61,7 @@ public class DBConnection {
     /** Kiểm tra nhanh xem CSDL có đang kết nối được hay không */
     public static boolean isDatabaseReachable() {
         try (Connection conn = getConnection()) {
-            return conn != null && conn.isValid(3);
+            return conn != null && conn.isValid(4);
         } catch (Exception e) {
             return false;
         }

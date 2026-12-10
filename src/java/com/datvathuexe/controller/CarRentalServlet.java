@@ -14,35 +14,18 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 @WebServlet(
     name = "CarRentalServlet",
     urlPatterns = {"/cars", "/car/detail", "/rental/confirm", "/rental/book", "/customer/rentals", "/invoice"}
 )
 public class CarRentalServlet extends HttpServlet {
-
-    private static final HttpClient HTTP = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(6))
-            .build();
-    private static final Pattern LAT_PATTERN = Pattern.compile("\"lat\"\\s*:\\s*\"(-?\\d+(?:\\.\\d+)?)\"");
-    private static final Pattern LON_PATTERN = Pattern.compile("\"lon\"\\s*:\\s*\"(-?\\d+(?:\\.\\d+)?)\"");
-    private static final Pattern DIST_PATTERN = Pattern.compile("\"distance\"\\s*:\\s*(\\d+(?:\\.\\d+)?)");
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -54,14 +37,17 @@ public class CarRentalServlet extends HttpServlet {
             handleCarList(request, response);
             return;
         }
+
         if ("/car/detail".equals(path)) {
             handleCarDetail(request, response, ctx);
             return;
         }
+
         if ("/rental/confirm".equals(path)) {
             response.sendRedirect(ctx + "/cars");
             return;
         }
+
         if ("/customer/rentals".equals(path)) {
             User user = getCurrentUser(request);
             if (user == null) {
@@ -72,11 +58,10 @@ public class CarRentalServlet extends HttpServlet {
             request.getRequestDispatcher("/WEB-INF/views/customer/rentals.jsp").forward(request, response);
             return;
         }
+
         if ("/invoice".equals(path)) {
             handleInvoiceView(request, response, ctx);
-            return;
         }
-        response.sendError(HttpServletResponse.SC_NOT_FOUND);
     }
 
     @Override
@@ -96,10 +81,12 @@ public class CarRentalServlet extends HttpServlet {
             handleConfirmDeliveryStep(request, response, user, ctx);
             return;
         }
+
         if ("/rental/book".equals(path)) {
             handleCreateBooking(request, response, user, ctx);
             return;
         }
+
         if ("/customer/rentals".equals(path)) {
             String action = request.getParameter("action");
             String orderCode = request.getParameter("orderCode");
@@ -111,14 +98,25 @@ public class CarRentalServlet extends HttpServlet {
                 return;
             }
             response.sendRedirect(ctx + "/customer/rentals");
-            return;
         }
-        response.sendError(HttpServletResponse.SC_NOT_FOUND);
     }
 
     private void handleCarList(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         String provParam = request.getParameter("provinceId");
+        HttpSession locSession = request.getSession(false);
+
+        // Tự động lọc đúng khu vực khách đã định vị/chọn nếu URL không truyền tỉnh khác
+        if ((provParam == null || provParam.trim().isEmpty()) && locSession != null) {
+            Integer savedPid = (Integer) locSession.getAttribute("USER_PROVINCE_ID");
+            if (savedPid != null && savedPid > 0) {
+                provParam = String.valueOf(savedPid);
+            }
+        }
+        if ("0".equals(provParam) || "ALL".equalsIgnoreCase(provParam)) {
+            provParam = null;
+        }
+
         String fuelParam = request.getParameter("fuel");
         String seatsParam = request.getParameter("seats");
 
@@ -144,13 +142,8 @@ public class CarRentalServlet extends HttpServlet {
     private void handleCarDetail(HttpServletRequest request, HttpServletResponse response, String ctx)
             throws ServletException, IOException {
         Integer id = parseIntOrNull(request.getParameter("id"));
-        Car car;
-        if (id != null) {
-            car = CarStore.findById(id);
-        } else {
-            List<Car> all = CarStore.getAllCars();
-            car = all.isEmpty() ? null : all.get(0);
-        }
+        List<Car> allCars = CarStore.getAllCars();
+        Car car = (id != null) ? CarStore.findById(id) : (allCars.isEmpty() ? null : allCars.get(0));
         if (car == null) {
             response.sendRedirect(ctx + "/cars");
             return;
@@ -195,29 +188,25 @@ public class CarRentalServlet extends HttpServlet {
         LocalDateTime start = LocalDateTime.parse(request.getParameter("startDate"));
         LocalDateTime end = LocalDateTime.parse(request.getParameter("endDate"));
         String paymentPlan = normalizePaymentPlan(request.getParameter("paymentPlan"));
+        String deliveryMode = "HOME_DELIVERY".equals(request.getParameter("deliveryMode")) ? "HOME_DELIVERY" : "SELF_PICKUP";
         boolean includeInsurance = "1".equals(request.getParameter("includeInsurance"));
 
         RentalStore.PriceBreakdown pb = RentalStore.calculatePrice(car, start, end, includeInsurance, false, 0);
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
 
-        String ownerAddress = buildOwnerAddress(car);
-
         request.setAttribute("car", car);
-        request.setAttribute("ownerAddress", ownerAddress);
         request.setAttribute("startDateRaw", request.getParameter("startDate"));
         request.setAttribute("endDateRaw", request.getParameter("endDate"));
         request.setAttribute("startDateDisplay", start.format(fmt));
         request.setAttribute("endDateDisplay", end.format(fmt));
         request.setAttribute("paymentPlan", paymentPlan);
+        request.setAttribute("deliveryMode", deliveryMode);
         request.setAttribute("includeInsurance", includeInsurance);
         request.setAttribute("days", pb.days);
         request.setAttribute("baseAmount", pb.baseAmount);
         request.setAttribute("discountAmount", pb.discountAmount);
         request.setAttribute("insuranceAmount", pb.insuranceAmount);
         request.setAttribute("subtotalWithoutDelivery", pb.totalAmount);
-        // THÊM: kmEstimate để JSP tính phí giao xe động
-        Integer kmParsed = parseIntOrNull(request.getParameter("kmEstimate"));
-        request.setAttribute("kmEstimate", kmParsed != null ? kmParsed : 5);
 
         request.getRequestDispatcher("/WEB-INF/views/public/rental-confirm.jsp").forward(request, response);
     }
@@ -246,62 +235,27 @@ public class CarRentalServlet extends HttpServlet {
 
         int kmEstimate = 0;
         if ("HOME_DELIVERY".equals(deliveryMode)) {
+            Integer kmParsed = parseIntOrNull(request.getParameter("kmEstimate"));
+            kmEstimate = (kmParsed != null) ? Math.max(1, Math.min(100, kmParsed)) : 5;
             if (deliveryAddress.isEmpty()) {
-                request.setAttribute("confirmError", "Vui lòng nhập địa chỉ giao xe và bấm tính quãng đường trên bản đồ.");
+                request.setAttribute("confirmError", "Vui lòng nhập địa chỉ giao xe cụ thể khi chọn Giao xe tận nơi.");
                 handleConfirmDeliveryStep(request, response, user, ctx);
                 return;
             }
-
-            String ownerAddrQuery = buildOwnerAddress(car) + ", Việt Nam";
-            double[] ownerCoord = geocodeAddress(ownerAddrQuery);
-            double[] customerCoord = parseLatLon(request.getParameter("deliveryLat"), request.getParameter("deliveryLng"));
-            if (customerCoord == null) {
-                String customerQuery = deliveryAddress.toLowerCase(Locale.ROOT).contains("việt nam")
-                        ? deliveryAddress
-                        : deliveryAddress + ", " + car.getProvinceName() + ", Việt Nam";
-                customerCoord = geocodeAddress(customerQuery);
-            }
-
-            if (ownerCoord == null || customerCoord == null) {
-                request.setAttribute("confirmError", "Không xác định được tọa độ địa chỉ giao xe trên bản đồ. Vui lòng ghi rõ số nhà/tên đường, quận/huyện hoặc chấm trực tiếp lên bản đồ.");
-                handleConfirmDeliveryStep(request, response, user, ctx);
-                return;
-            }
-
-            double distanceKm = fetchRoadDistanceKm(ownerCoord[0], ownerCoord[1], customerCoord[0], customerCoord[1]);
-            if (distanceKm <= 0) {
-                distanceKm = haversineKm(ownerCoord[0], ownerCoord[1], customerCoord[0], customerCoord[1]) * 1.25;
-            }
-            if (distanceKm > 150.0) {
-                request.setAttribute("confirmError", String.format(Locale.US,
-                        "Khoảng cách giao xe tính được là %.1f km (vượt quá giới hạn giao xe tối đa 150 km). Vui lòng chọn địa chỉ gần hơn hoặc tự tới lấy xe.", distanceKm));
-                handleConfirmDeliveryStep(request, response, user, ctx);
-                return;
-            }
-
-            kmEstimate = Math.max(1, (int) Math.ceil(distanceKm));
         } else {
             deliveryAddress = "";
             kmEstimate = 0;
         }
 
         if ("AT_PICKUP".equals(paymentPlan)) {
-            // ĐÃ SỬA: truyền đúng thứ tự tham số theo signature mới
-            RentalOrder order = null;
-            try {
-                order = RentalStore.createOrder(user, car, start, end,
-                        paymentPlan, deliveryMode, deliveryAddress, null, null,
-                        null, "CASH_AT_PICKUP", 0L);
-            } catch (Exception e) {
-                System.err.println("[CarRentalServlet] createOrder (AT_PICKUP) failed: " + e.getMessage());
-            }
+            String idNumber = (user.getIdNumber() != null && !user.getIdNumber().trim().isEmpty())
+                    ? user.getIdNumber().trim() : "Đã xác thực";
+            String licenseNo = (user.getLicenseNumber() != null && !user.getLicenseNumber().trim().isEmpty())
+                    ? user.getLicenseNumber().trim() : "Đã xác thực";
 
-            if (order == null) {
-                request.setAttribute("bookingError", "Không thể tạo đơn thuê. Vui lòng thử lại sau ít phút.");
-                forwardBackToDetailWithError(request, response, user, car,
-                        "Không thể tạo đơn thuê. Vui lòng thử lại sau ít phút.");
-                return;
-            }
+            RentalOrder order = RentalStore.createOrder(
+                    user, car, start, end, deliveryMode, deliveryAddress, paymentPlan,
+                    idNumber, licenseNo, "CASH_AT_PICKUP", null, 0L);
 
             Invoice latestInv = order.getInvoices().get(order.getInvoices().size() - 1);
             NotificationStore.push(
@@ -313,8 +267,7 @@ public class CarRentalServlet extends HttpServlet {
             NotificationStore.push(
                     car.getOwnerId(),
                     "Có đơn mới chờ duyệt #" + order.getOrderCode(),
-                    "Khách " + user.getFullName() + " đặt " + car.getName()
-                            + " (" + ("HOME_DELIVERY".equals(deliveryMode) ? "Giao tận nơi " + kmEstimate + " km" : "Khách tự tới lấy xe") + ").",
+                    "Khách " + user.getFullName() + " đặt " + car.getName() + " (" + ("HOME_DELIVERY".equals(deliveryMode) ? "Giao tận nơi " + kmEstimate + "km" : "Khách tự lấy xe") + ").",
                     "/owner/dashboard"
             );
             response.sendRedirect(ctx + "/invoice?code=" + latestInv.getInvoiceCode() + "&created=1");
@@ -335,91 +288,12 @@ public class CarRentalServlet extends HttpServlet {
         response.sendRedirect(ctx + "/rental/checkout");
     }
 
-    private String buildOwnerAddress(Car car) {
-        String d = car.getDistrictName() != null ? car.getDistrictName().trim() : "";
-        String p = car.getProvinceName() != null ? car.getProvinceName().trim() : "";
-        if (!d.isEmpty() && !p.isEmpty()) return d + ", " + p;
-        return !p.isEmpty() ? p : d;
-    }
-
-    private double[] geocodeAddress(String address) {
-        try {
-            String q = URLEncoder.encode(address, StandardCharsets.UTF_8);
-            String url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=vn&q=" + q;
-            HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(6))
-                    .header("User-Agent", "XanhDi-WebApp/1.0 (hotro@xanhdi.vn)")
-                    .GET()
-                    .build();
-            HttpResponse<String> res = HTTP.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (res.statusCode() != 200) return null;
-
-            String body = res.body();
-            Matcher mLat = LAT_PATTERN.matcher(body);
-            Matcher mLon = LON_PATTERN.matcher(body);
-            if (mLat.find() && mLon.find()) {
-                return new double[]{Double.parseDouble(mLat.group(1)), Double.parseDouble(mLon.group(1))};
-            }
-        } catch (Exception e) {
-            System.err.println("[CarRentalServlet] geocodeAddress failed: " + e.getMessage());
-        }
-        return null;
-    }
-
-    private double fetchRoadDistanceKm(double lat1, double lon1, double lat2, double lon2) {
-        try {
-            String url = String.format(Locale.US,
-                    "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=false",
-                    lon1, lat1, lon2, lat2);
-            HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(6))
-                    .header("User-Agent", "XanhDi-WebApp/1.0")
-                    .GET()
-                    .build();
-            HttpResponse<String> res = HTTP.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (res.statusCode() != 200) return -1;
-
-            Matcher m = DIST_PATTERN.matcher(res.body());
-            if (m.find()) {
-                return Double.parseDouble(m.group(1)) / 1000.0;
-            }
-        } catch (Exception e) {
-            System.err.println("[CarRentalServlet] fetchRoadDistanceKm failed: " + e.getMessage());
-        }
-        return -1;
-    }
-
-    private double haversineKm(double lat1, double lon1, double lat2, double lon2) {
-        double R = 6371.0;
-        double dLat = Math.toRadians(lat2 - lat1);
-        double dLon = Math.toRadians(lon2 - lon1);
-        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
-                * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
-
-    private double[] parseLatLon(String latStr, String lonStr) {
-        try {
-            if (latStr == null || lonStr == null || latStr.isBlank() || lonStr.isBlank()) return null;
-            double lat = Double.parseDouble(latStr.trim());
-            double lon = Double.parseDouble(lonStr.trim());
-            if (lat < 8 || lat > 24 || lon < 102 || lon > 110) return null;
-            return new double[]{lat, lon};
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
     private String validateBasicBooking(User user, Car car, String startStr, String endStr) {
         if (user.getId() == car.getOwnerId()) {
             return "Bạn không thể tự đặt thuê xe của chính tài khoản chủ xe này.";
         }
         if (!user.isPhoneVerified()) {
             return "Tài khoản chưa xác thực số điện thoại OTP.";
-        }
-        if (startStr == null || endStr == null) {
-            return "Vui lòng chọn đầy đủ ngày giờ nhận xe và trả xe.";
         }
         try {
             LocalDateTime start = LocalDateTime.parse(startStr);
@@ -464,25 +338,13 @@ public class CarRentalServlet extends HttpServlet {
 
     private void handleInvoiceView(HttpServletRequest request, HttpServletResponse response, String ctx)
             throws ServletException, IOException {
-        User currentUser = getCurrentUser(request);
-        if (currentUser == null) {
-            response.sendRedirect(ctx + "/login");
-            return;
-        }
-
         String code = request.getParameter("code");
-        if (code == null || code.trim().isEmpty()) {
-            response.sendRedirect(ctx + "/cars");
-            return;
-        }
-
-        // ĐÃ SỬA: chỉ tìm trong đơn của chính user (customer hoặc owner), bỏ fallback nguy hiểm
         RentalOrder foundOrder = null;
         Invoice foundInv = null;
 
-        for (RentalOrder o : RentalStore.findByCustomerId(currentUser.getId())) {
+        for (RentalOrder o : RentalStore.getAllOrders()) {
             for (Invoice inv : o.getInvoices()) {
-                if (code.equals(inv.getInvoiceCode())) {
+                if (inv.getInvoiceCode().equals(code)) {
                     foundOrder = o;
                     foundInv = inv;
                     break;
@@ -491,16 +353,10 @@ public class CarRentalServlet extends HttpServlet {
             if (foundInv != null) break;
         }
 
-        if (foundInv == null) {
-            for (RentalOrder o : RentalStore.findByOwnerId(currentUser.getId())) {
-                for (Invoice inv : o.getInvoices()) {
-                    if (code.equals(inv.getInvoiceCode())) {
-                        foundOrder = o;
-                        foundInv = inv;
-                        break;
-                    }
-                }
-                if (foundInv != null) break;
+        if (foundInv == null && !RentalStore.getAllOrders().isEmpty()) {
+            foundOrder = RentalStore.getAllOrders().get(RentalStore.getAllOrders().size() - 1);
+            if (!foundOrder.getInvoices().isEmpty()) {
+                foundInv = foundOrder.getInvoices().get(foundOrder.getInvoices().size() - 1);
             }
         }
 

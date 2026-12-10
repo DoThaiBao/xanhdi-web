@@ -17,10 +17,9 @@ public class ZaloPayConfig {
             "ZALOPAY_QUERY_URL", "https://sb-openapi.zalopay.vn/v2/query");
 
     // Bộ thông tin Sandbox mặc định công khai của ZaloPay (thay bằng bộ riêng qua env/property nếu có)
-    public static final int APP_ID = parseInt(resolve("ZALOPAY_APP_ID", "2553"), 2553);
-    public static final String KEY1 = resolve("ZALOPAY_KEY1", "PcY4iZIKFCIdgZvA6ueMcMHHUbRLYjPL");
-    public static final String KEY2 = resolve("ZALOPAY_KEY2", "kLtgPl8YESDmyABkQgeZByOUJsbcpNI2");
-
+    public static final int APP_ID = parseInt(resolve("ZALOPAY_APP_ID", "2554"), 2554);
+public static final String KEY1 = resolve("ZALOPAY_KEY1", "sdngKKJmqEMzvh5QQcdD2A9XBSKUNaYn");
+public static final String KEY2 = resolve("ZALOPAY_KEY2", "trMrHtvjo6myautxDUiAcYsVtaeQ8nhf");
     public static final String PUBLIC_BASE_URL = resolve("ZALOPAY_PUBLIC_BASE_URL", "");
     public static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter YYMMDD_FMT = DateTimeFormatter.ofPattern("yyMMdd");
