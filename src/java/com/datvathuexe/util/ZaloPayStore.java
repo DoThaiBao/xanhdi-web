@@ -6,6 +6,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 public class ZaloPayStore {
@@ -48,6 +49,10 @@ public class ZaloPayStore {
         public String businessRef;
         public String redirectUrl;
         public LocalDateTime createdAt;
+
+        // Mốc thời gian chuẩn hóa chống lệch múi giờ giữa Render (JVM) và MySQL Cloud
+        public long elapsedSeconds = 0L;
+        public Instant fetchedAt = Instant.now();
     }
 
     public static synchronized void ensureTable() {
@@ -105,7 +110,7 @@ public class ZaloPayStore {
         String sql = "UPDATE zalopay_transactions "
                 + "SET status = 'EXPIRED', return_code = 3, return_message = 'Mã QR ZaloPay đã hết hạn.' "
                 + "WHERE user_id = ? AND status = 'PENDING' "
-                + "AND TIMESTAMPDIFF(SECOND, created_at, NOW()) >= ?";
+                + "AND TIMESTAMPDIFF(SECOND, created_at, CURRENT_TIMESTAMP()) >= ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, userId);
@@ -120,7 +125,8 @@ public class ZaloPayStore {
     public static ZaloPayTx findActiveByUser(int userId) {
         ensureTable();
         expireStalePending(userId);
-        String sql = "SELECT * FROM zalopay_transactions "
+        String sql = "SELECT *, TIMESTAMPDIFF(SECOND, created_at, CURRENT_TIMESTAMP()) AS elapsed_seconds "
+                + "FROM zalopay_transactions "
                 + "WHERE user_id = ? AND status IN ('VERIFIED_PAID', 'PENDING') "
                 + "ORDER BY FIELD(status, 'VERIFIED_PAID', 'PENDING'), id DESC LIMIT 1";
         try (Connection conn = DBConnection.getConnection();
@@ -158,8 +164,8 @@ public class ZaloPayStore {
                 + "app_trans_id, zp_trans_token, user_id, biz_type, amount, description, "
                 + "order_url, qr_code, status, car_id, start_time, end_time, payment_plan, "
                 + "delivery_mode, delivery_address, voucher_code, voucher_discount, return_to, "
-                + "driver_id, trip_type, pickup_address, dropoff_address, distance_km, ride_note"
-                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + "driver_id, trip_type, pickup_address, dropoff_address, distance_km, ride_note, created_at"
+                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP())";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, tx.appTransId.trim());
@@ -195,7 +201,8 @@ public class ZaloPayStore {
     public static ZaloPayTx findByAppTransId(String appTransId) {
         if (appTransId == null || appTransId.trim().isEmpty()) return null;
         ensureTable();
-        String sql = "SELECT * FROM zalopay_transactions WHERE app_trans_id = ? LIMIT 1";
+        String sql = "SELECT *, TIMESTAMPDIFF(SECOND, created_at, CURRENT_TIMESTAMP()) AS elapsed_seconds "
+                + "FROM zalopay_transactions WHERE app_trans_id = ? LIMIT 1";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, appTransId.trim());
@@ -211,7 +218,7 @@ public class ZaloPayStore {
     public static boolean markVerifiedPaid(String appTransId, String zpTransId, int returnCode, String message) {
         if (appTransId == null || appTransId.trim().isEmpty()) return false;
         String sql = "UPDATE zalopay_transactions "
-                + "SET status = 'VERIFIED_PAID', zp_trans_id = ?, return_code = ?, return_message = ?, paid_at = NOW() "
+                + "SET status = 'VERIFIED_PAID', zp_trans_id = ?, return_code = ?, return_message = ?, paid_at = CURRENT_TIMESTAMP() "
                 + "WHERE app_trans_id = ? AND status IN ('PENDING', 'EXPIRED')";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -274,7 +281,7 @@ public class ZaloPayStore {
     public static boolean markCompleted(String appTransId, String businessRef, String redirectUrl) {
         if (appTransId == null || appTransId.trim().isEmpty()) return false;
         String sql = "UPDATE zalopay_transactions "
-                + "SET status = 'COMPLETED', business_ref = ?, redirect_url = ?, completed_at = NOW() "
+                + "SET status = 'COMPLETED', business_ref = ?, redirect_url = ?, completed_at = CURRENT_TIMESTAMP() "
                 + "WHERE app_trans_id = ? AND status = 'FINALIZING'";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -334,6 +341,10 @@ public class ZaloPayStore {
         t.redirectUrl = rs.getString("redirect_url");
         Timestamp ct = rs.getTimestamp("created_at");
         if (ct != null) t.createdAt = ct.toLocalDateTime();
+
+        long elapsed = rs.getLong("elapsed_seconds");
+        t.elapsedSeconds = rs.wasNull() ? 0L : Math.max(0L, elapsed);
+        t.fetchedAt = Instant.now();
         return t;
     }
 }

@@ -28,7 +28,9 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
@@ -46,6 +48,8 @@ import java.util.concurrent.ThreadLocalRandom;
     }
 )
 public class ZaloPayPaymentServlet extends HttpServlet {
+
+    private static final ZoneId APP_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -234,7 +238,7 @@ public class ZaloPayPaymentServlet extends HttpServlet {
                 writeJson(response, "{\"ok\":false,\"message\":\"Vui lòng nhập đầy đủ điểm đón và điểm đến.\"}");
                 return;
             }
-            if (pickupTime.isBefore(LocalDateTime.now().plusMinutes(30))) {
+            if (pickupTime.isBefore(LocalDateTime.now(APP_ZONE).plusMinutes(30))) {
                 writeJson(response, "{\"ok\":false,\"message\":\"Thời gian đón cần cách hiện tại tối thiểu 30 phút.\"}");
                 return;
             }
@@ -325,11 +329,20 @@ public class ZaloPayPaymentServlet extends HttpServlet {
         tx.orderUrl = res.orderUrl;
         tx.qrCode = res.qrCode;
         tx.status = "PENDING";
-        tx.createdAt = LocalDateTime.now();
+        tx.createdAt = LocalDateTime.now(APP_ZONE);
+        tx.elapsedSeconds = 0L;
+        tx.fetchedAt = Instant.now();
 
         if (!ZaloPayStore.insertPending(tx)) {
             writeJson(response, "{\"ok\":false,\"message\":\"Không thể lưu phiên thanh toán ZaloPay vào CSDL.\"}");
             return;
+        }
+
+        ZaloPayTx saved = ZaloPayStore.findByAppTransId(tx.appTransId);
+        if (saved != null) {
+            tx.createdAt = saved.createdAt;
+            tx.elapsedSeconds = saved.elapsedSeconds;
+            tx.fetchedAt = saved.fetchedAt;
         }
 
         writeTxJson(response, tx, false, "");
@@ -602,7 +615,7 @@ public class ZaloPayPaymentServlet extends HttpServlet {
                         tx.pickupAddress != null ? tx.pickupAddress : "",
                         tx.dropoffAddress != null ? tx.dropoffAddress : "",
                         tx.distanceKm != null ? tx.distanceKm : 15,
-                        tx.startTime != null ? tx.startTime : LocalDateTime.now().plusHours(1),
+                        tx.startTime != null ? tx.startTime : LocalDateTime.now(APP_ZONE).plusHours(1),
                         "BANK",
                         tx.voucherCode,
                         tx.voucherDiscount,
@@ -691,8 +704,14 @@ public class ZaloPayPaymentServlet extends HttpServlet {
     }
 
     private long calcRemainSeconds(ZaloPayTx tx) {
-        if (tx == null || tx.createdAt == null) return ZaloPayStore.PENDING_TTL_SECONDS;
-        long elapsed = Duration.between(tx.createdAt, LocalDateTime.now()).getSeconds();
+        if (tx == null) return ZaloPayStore.PENDING_TTL_SECONDS;
+        if (tx.fetchedAt != null) {
+            long sinceFetch = Math.max(0L, Duration.between(tx.fetchedAt, Instant.now()).getSeconds());
+            long totalElapsed = Math.max(0L, tx.elapsedSeconds) + sinceFetch;
+            return Math.max(0L, ZaloPayStore.PENDING_TTL_SECONDS - totalElapsed);
+        }
+        if (tx.createdAt == null) return ZaloPayStore.PENDING_TTL_SECONDS;
+        long elapsed = Math.max(0L, Duration.between(tx.createdAt.atZone(APP_ZONE).toInstant(), Instant.now()).getSeconds());
         return Math.max(0L, ZaloPayStore.PENDING_TTL_SECONDS - elapsed);
     }
 
