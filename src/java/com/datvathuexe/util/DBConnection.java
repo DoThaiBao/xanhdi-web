@@ -11,7 +11,7 @@ public class DBConnection {
     private static final String LOCAL_XAMPP_URL =
             "jdbc:mysql://localhost:3306/xanhdi_db"
             + "?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Ho_Chi_Minh"
-            + "&sslMode=PREFERRED&connectTimeout=6000&socketTimeout=8000"
+            + "&sslMode=PREFERRED&connectTimeout=8000&socketTimeout=12000"
             + "&cachePrepStmts=true&prepStmtCacheSize=250&prepStmtCacheSqlLimit=2048";
     private static final String LOCAL_XAMPP_USER = "root";
     private static final String LOCAL_XAMPP_PASSWORD = "";
@@ -19,7 +19,7 @@ public class DBConnection {
     private static final String DEFAULT_URL =
             "jdbc:mysql://mysql-3e22e4be-xanhdi.e.aivencloud.com:23438/defaultdb"
             + "?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Ho_Chi_Minh"
-            + "&sslMode=REQUIRED&connectTimeout=6000&socketTimeout=8000"
+            + "&sslMode=REQUIRED&connectTimeout=10000&socketTimeout=15000"
             + "&cachePrepStmts=true&prepStmtCacheSize=250&prepStmtCacheSqlLimit=2048";
     private static final String DEFAULT_USER = "avnadmin";
     private static final String PASSWORD_DEFAULT = "";
@@ -67,11 +67,11 @@ public class DBConnection {
         config.setPoolName("XanhDiHikariPool");
 
         config.setMaximumPoolSize(6);
-        config.setMinimumIdle(2);
-        config.setConnectionTimeout(6000);
-        config.setIdleTimeout(240000);
-        config.setMaxLifetime(900000);
-        config.setKeepaliveTime(120000);
+        config.setMinimumIdle(1);
+        config.setConnectionTimeout(12000);
+        config.setIdleTimeout(180000);
+        config.setMaxLifetime(600000);
+        config.setKeepaliveTime(90000);
 
         config.addDataSourceProperty("useUnicode", "true");
         config.addDataSourceProperty("characterEncoding", "UTF-8");
@@ -109,10 +109,10 @@ public class DBConnection {
             result += (result.contains("?") ? "&" : "?") + "sslMode=" + defaultSsl;
         }
         if (!result.contains("connectTimeout=")) {
-            result += (result.contains("?") ? "&" : "?") + "connectTimeout=6000";
+            result += (result.contains("?") ? "&" : "?") + "connectTimeout=10000";
         }
         if (!result.contains("socketTimeout=")) {
-            result += (result.contains("?") ? "&" : "?") + "socketTimeout=8000";
+            result += (result.contains("?") ? "&" : "?") + "socketTimeout=15000";
         }
         return result;
     }
@@ -126,6 +126,19 @@ public class DBConnection {
             return conn != null && conn.isValid(4);
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    public static void closePool() {
+        try {
+            if (DATA_SOURCE != null && !DATA_SOURCE.isClosed()) {
+                DATA_SOURCE.close();
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            com.mysql.cj.jdbc.AbandonedConnectionCleanupThread.checkedShutdown();
+        } catch (Exception ignored) {
         }
     }
 }
