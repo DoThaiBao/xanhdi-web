@@ -50,7 +50,6 @@ public class ZaloPayStore {
         public String redirectUrl;
         public LocalDateTime createdAt;
 
-        // Mốc thời gian chuẩn hóa chống lệch múi giờ giữa Render (JVM) và MySQL Cloud
         public long elapsedSeconds = 0L;
         public Instant fetchedAt = Instant.now();
     }
@@ -104,7 +103,7 @@ public class ZaloPayStore {
         }
     }
 
-    /** Tự đánh dấu EXPIRED các phiên PENDING đã quá hạn của user để tránh treo và phình dữ liệu */
+    /** Chỉ gọi khi user bấm tạo đơn mới để dọn dẹp các phiên cũ quá hạn */
     public static void expireStalePending(int userId) {
         ensureTable();
         String sql = "UPDATE zalopay_transactions "
@@ -121,17 +120,19 @@ public class ZaloPayStore {
         }
     }
 
-    /** Tìm giao dịch dang dở của user: ưu tiên VERIFIED_PAID trước, sau đó đến PENDING còn hạn */
+    /** Tìm giao dịch dang dở bằng 1 câu SELECT duy nhất (không chạy UPDATE mỗi lần load trang) */
     public static ZaloPayTx findActiveByUser(int userId) {
         ensureTable();
-        expireStalePending(userId);
         String sql = "SELECT *, TIMESTAMPDIFF(SECOND, created_at, CURRENT_TIMESTAMP()) AS elapsed_seconds "
                 + "FROM zalopay_transactions "
-                + "WHERE user_id = ? AND status IN ('VERIFIED_PAID', 'PENDING') "
+                + "WHERE user_id = ? "
+                + "AND (status = 'VERIFIED_PAID' "
+                + "     OR (status = 'PENDING' AND TIMESTAMPDIFF(SECOND, created_at, CURRENT_TIMESTAMP()) < ?)) "
                 + "ORDER BY FIELD(status, 'VERIFIED_PAID', 'PENDING'), id DESC LIMIT 1";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, userId);
+            ps.setInt(2, PENDING_TTL_SECONDS);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) return mapRow(rs);
             }
@@ -160,6 +161,7 @@ public class ZaloPayStore {
     public static boolean insertPending(ZaloPayTx tx) {
         if (tx == null || tx.appTransId == null || tx.appTransId.trim().isEmpty()) return false;
         ensureTable();
+        expireStalePending(tx.userId);
         String sql = "INSERT INTO zalopay_transactions ("
                 + "app_trans_id, zp_trans_token, user_id, biz_type, amount, description, "
                 + "order_url, qr_code, status, car_id, start_time, end_time, payment_plan, "

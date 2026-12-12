@@ -78,7 +78,7 @@
         justify-content: center;
         flex-direction: column;
         opacity: 0;
-        transition: opacity 0.18s ease;
+        transition: opacity 0.15s ease;
     }
     #xanhdiLoaderOverlay.active {
         display: flex;
@@ -292,23 +292,23 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
-<!-- SCRIPT 1: LOADER -->
+<!-- SCRIPT 1: LOADER (KHÔNG CHẶN DELAY 450ms KHI CHUYỂN TRANG) -->
 <script>
     (function initXanhDiLoader() {
-        const DELAY_MS = 450;
         const overlay = document.getElementById('xanhdiLoaderOverlay');
         const textEl = document.getElementById('xanhdiLoaderText');
         if (!overlay) return;
 
-        let isNavigating = false;
+        let loaderTimer = null;
 
         window.showXanhDiLoader = function (msg) {
+            if (loaderTimer) { clearTimeout(loaderTimer); loaderTimer = null; }
             if (textEl) textEl.textContent = msg || 'Đang xử lý...';
             overlay.classList.add('active');
         };
 
         window.hideXanhDiLoader = function () {
-            isNavigating = false;
+            if (loaderTimer) { clearTimeout(loaderTimer); loaderTimer = null; }
             overlay.classList.remove('active');
         };
 
@@ -316,7 +316,10 @@
             window.hideXanhDiLoader();
         });
 
+        // Không e.preventDefault() để trình duyệt điều hướng ngay ở 0ms;
+        // Chỉ hiện loader nếu trang tải chậm quá 120ms để cảm giác chuyển trang mượt mà
         document.addEventListener('click', function (e) {
+            if (e.defaultPrevented) return;
             const link = e.target.closest('a');
             if (!link) return;
 
@@ -327,14 +330,10 @@
                     || link.hasAttribute('data-bs-toggle') || link.hasAttribute('data-no-loader')) return;
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
 
-            e.preventDefault();
-            if (isNavigating) return;
-            isNavigating = true;
-
-            window.showXanhDiLoader(link.dataset.loadingText || 'Đang tải...');
-            setTimeout(function () {
-                window.location.href = link.href;
-            }, DELAY_MS);
+            const msg = link.dataset.loadingText || 'Đang tải...';
+            loaderTimer = setTimeout(function () {
+                window.showXanhDiLoader(msg);
+            }, 120);
         });
 
         document.addEventListener('submit', function (e) {
@@ -342,20 +341,8 @@
             const form = e.target;
             if (!form || form.hasAttribute('data-no-loader')) return;
             if (form.dataset.confirmMsg && form.dataset.confirmed !== 'true') return;
-            if (form.dataset.loaderDone === 'true') return;
-
-            e.preventDefault();
-            if (isNavigating) return;
-            isNavigating = true;
 
             window.showXanhDiLoader(form.dataset.loadingText || 'Đang xử lý...');
-            const submitBtn = form.querySelector('button[type="submit"], input[type="submit"]');
-            if (submitBtn) submitBtn.disabled = true;
-
-            setTimeout(function () {
-                form.dataset.loaderDone = 'true';
-                HTMLFormElement.prototype.submit.call(form);
-            }, DELAY_MS);
         });
     })();
 </script>
@@ -369,10 +356,8 @@
             if (window.showXanhDiLoader) {
                 window.showXanhDiLoader(form.dataset.loadingText || 'Đang xử lý...');
             }
-            setTimeout(function () {
-                form.dataset.loaderDone = 'true';
-                HTMLFormElement.prototype.submit.call(form);
-            }, 450);
+            form.dataset.loaderDone = 'true';
+            HTMLFormElement.prototype.submit.call(form);
         }
 
         function openConfirm(form, e) {
@@ -461,10 +446,13 @@
     })();
 </script>
 
-<!-- SCRIPT 3: CỔNG THANH TOÁN QR ZALOPAY (CHỐNG TRÙNG + KHÔI PHỤC ĐƠN) -->
+<!-- SCRIPT 3: CỔNG THANH TOÁN QR ZALOPAY (CHỈ GỌI /active KHI THỰC SỰ CÓ PHIÊN ĐANG CHỜ) -->
 <script>
     (function initZaloPayGateway() {
         const ctxPath = '${pageContext.request.contextPath}';
+        const isLoggedIn = ${not empty sessionScope.currentUser};
+        const ZLP_FLAG_KEY = 'xanhdi_zlp_has_active_v1';
+
         const EP = {
             create: ctxPath + '/api/zalopay/create',
             status: ctxPath + '/api/zalopay/status',
@@ -482,6 +470,21 @@
         let isModalOpen = false;
         let pendingHideModal = false;
         let cachedActiveZlp = null;
+
+        function setZlpActiveFlag(val) {
+            try {
+                if (val) localStorage.setItem(ZLP_FLAG_KEY, '1');
+                else localStorage.removeItem(ZLP_FLAG_KEY);
+            } catch (e) {}
+        }
+
+        function hasZlpActiveFlag() {
+            try {
+                return localStorage.getItem(ZLP_FLAG_KEY) === '1';
+            } catch (e) {
+                return false;
+            }
+        }
 
         function escHtml(str) {
             return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -521,6 +524,8 @@
         function showResumeBar(tx) {
             if (!resumeBar || !tx) return;
             cachedActiveZlp = tx;
+            setZlpActiveFlag(true);
+
             const isPaid = tx.status === 'VERIFIED_PAID';
             resumeIcon.style.background = isPaid ? '#16a34a' : '#0068ff';
             resumeIcon.innerHTML = isPaid ? '<i class="ri-shield-check-fill"></i>' : '<i class="ri-qr-scan-2-line"></i>';
@@ -535,9 +540,9 @@
 
             if (!isPaid && !isModalOpen && !bgResumeTimer) {
                 bgResumeTimer = setInterval(function () {
-                    if (isModalOpen || isFinalizing) return;
-                    checkActiveZaloPayOnPageLoad();
-                }, 6000);
+                    if (isModalOpen || isFinalizing || document.hidden) return;
+                    checkActiveZaloPayOnPageLoad(true);
+                }, 8000);
             } else if (isPaid) {
                 stopBgResumeTimer();
             }
@@ -567,10 +572,9 @@
                 const data = await res.json();
                 if (data.ok) {
                     activeStatus = 'COMPLETED';
+                    setZlpActiveFlag(false);
                     hideResumeBar();
-                    setTimeout(function () {
-                        window.location.href = data.redirectUrl || (ctxPath + '/wallet');
-                    }, 500);
+                    window.location.href = data.redirectUrl || (ctxPath + '/wallet');
                 } else {
                     isFinalizing = false;
                     if (window.hideXanhDiLoader) window.hideXanhDiLoader();
@@ -594,6 +598,7 @@
         function applyVerifiedState(transId) {
             stopTimers();
             activeStatus = 'VERIFIED_PAID';
+            setZlpActiveFlag(true);
             const qrImgWrap = document.getElementById('qrImgWrap');
             const payUrlBtn = document.getElementById('qrGwPayUrlBtn');
             const statusBadge = document.getElementById('qrGwStatusBadge');
@@ -615,6 +620,7 @@
         function renderQrModalWithData(data) {
             activeOrderId = data.orderId;
             activeStatus = data.status || 'PENDING';
+            setZlpActiveFlag(activeStatus === 'PENDING' || activeStatus === 'VERIFIED_PAID');
 
             const amountEl = document.getElementById('qrGwAmount');
             const payUrlBtn = document.getElementById('qrGwPayUrlBtn');
@@ -669,20 +675,21 @@
             }, 1000);
 
             pollTimer = setInterval(async function () {
-                if (!activeOrderId) return;
+                if (!activeOrderId || document.hidden) return;
                 try {
                     const stRes = await fetch(EP.status + '?orderId=' + encodeURIComponent(activeOrderId));
                     const st = await stRes.json();
-
                     if (st.status === 'VERIFIED_PAID') {
                         applyVerifiedState(st.zpTransId || '');
                     } else if (st.status === 'COMPLETED') {
                         stopTimers();
                         activeStatus = 'COMPLETED';
+                        setZlpActiveFlag(false);
                         window.location.href = st.redirectUrl || (ctxPath + '/wallet');
                     } else if (st.status === 'FAILED' || st.status === 'EXPIRED' || st.status === 'CANCELLED') {
                         stopTimers();
                         activeStatus = st.status;
+                        setZlpActiveFlag(false);
                         payUrlBtn.classList.add('d-none');
                         if (cancelPendingBtn) cancelPendingBtn.classList.add('d-none');
                         statusBadge.className = 'alert alert-danger py-2 px-3 small rounded-3 mb-3';
@@ -701,20 +708,18 @@
                     bootstrap.Modal.getOrCreateInstance(modalEl).hide();
                 }
             });
-
             modalEl.addEventListener('hidden.bs.modal', function () {
                 isModalOpen = false;
                 pendingHideModal = false;
                 stopTimers();
                 const closedOrderId = activeOrderId;
                 const closedStatus = activeStatus;
-
                 if (closedStatus === 'VERIFIED_PAID' && closedOrderId && !isFinalizing) {
                     executeFinalize(closedOrderId);
                     return;
                 }
                 if (closedStatus === 'PENDING' && closedOrderId) {
-                    checkActiveZaloPayOnPageLoad();
+                    checkActiveZaloPayOnPageLoad(true);
                 }
             });
         }
@@ -745,6 +750,7 @@
                 activeOrderId = null;
                 activeStatus = 'CANCELLED';
                 cachedActiveZlp = null;
+                setZlpActiveFlag(false);
                 hideResumeBar();
                 hideModalSafely();
             } catch (e) {
@@ -778,14 +784,23 @@
             });
         }
 
-        async function checkActiveZaloPayOnPageLoad() {
+        async function checkActiveZaloPayOnPageLoad(force) {
+            if (!isLoggedIn) {
+                setZlpActiveFlag(false);
+                return;
+            }
+            if (!force && !hasZlpActiveFlag()) {
+                return; // Không có giao dịch dang dở -> bỏ qua ngay, 0ms
+            }
             try {
                 const res = await fetch(EP.active);
                 const data = await res.json();
                 if (data.ok && data.hasActive) {
+                    setZlpActiveFlag(true);
                     if (!isModalOpen) showResumeBar(data);
                 } else {
                     cachedActiveZlp = null;
+                    setZlpActiveFlag(false);
                     hideResumeBar();
                 }
             } catch (e) {}
@@ -802,15 +817,12 @@
             activeStatus = 'NONE';
             isFinalizing = false;
             pendingHideModal = false;
-
             const serviceTag = document.getElementById('qrGwServiceTag');
             if (serviceTag) serviceTag.textContent = 'XanhDi Vietnam';
             document.getElementById('qrGwLoading').classList.remove('d-none');
             document.getElementById('qrGwReady').classList.add('d-none');
-
             const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
             modal.show();
-
             try {
                 const cleanPayload = Object.assign({}, payloadObj);
                 delete cleanPayload.gateway;
@@ -824,7 +836,10 @@
                 if (!data.ok) {
                     hideModalSafely();
                     alert(data.message || 'Không thể tạo mã QR ZaloPay.');
-                    if (data.hasActivePending) checkActiveZaloPayOnPageLoad();
+                    if (data.hasActivePending) {
+                        setZlpActiveFlag(true);
+                        checkActiveZaloPayOnPageLoad(true);
+                    }
                     return;
                 }
                 renderQrModalWithData(data);
@@ -834,15 +849,17 @@
             }
         };
 
-        checkActiveZaloPayOnPageLoad();
+        checkActiveZaloPayOnPageLoad(false);
     })();
 </script>
 
-<!-- SCRIPT 4: ĐỊNH VỊ GPS & CHỌN KHU VỰC LỌC XE TỰ ĐỘNG -->
+<!-- SCRIPT 4: ĐỊNH VỊ GPS & CHỌN KHU VỰC (CACHE LOCALSTORAGE, KHÔNG GỌI /current Ở MỌI TRANG) -->
 <script>
     (function initXanhDiLocationGate() {
         const ctxPath = '${pageContext.request.contextPath}';
         const STORAGE_KEY = 'xanhdi_user_location_v1';
+        const PROVINCES_CACHE_KEY = 'xanhdi_provinces_cache_v1';
+        const SESSION_SYNC_KEY = 'xanhdi_loc_synced_v1';
 
         const modalEl = document.getElementById('xanhdiLocationModal');
         const gpsBtn = document.getElementById('xdAutoGpsBtn');
@@ -850,12 +867,12 @@
         const provListEl = document.getElementById('xdProvinceList');
         const badgeBtn = document.getElementById('xdLocationBadgeBtn');
         const badgeText = document.getElementById('xdLocationBadgeText');
-
         if (!modalEl) return;
 
-        let provincesCache = [];
-        let currentLoc = null;
+        let provincesCache = loadCachedProvinces();
+        let currentLoc = loadLocalLoc();
         let pendingTargetUrl = null;
+        let loadingProvinces = false;
 
         function loadLocalLoc() {
             try {
@@ -866,8 +883,32 @@
 
         function saveLocalLoc(loc) {
             currentLoc = loc;
-            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(loc)); } catch (e) {}
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(loc));
+                sessionStorage.setItem(SESSION_SYNC_KEY, '1');
+            } catch (e) {}
             updateBadgeUI();
+        }
+
+        function loadCachedProvinces() {
+            try {
+                const raw = localStorage.getItem(PROVINCES_CACHE_KEY);
+                if (!raw) return [];
+                const parsed = JSON.parse(raw);
+                // Cache danh sách tỉnh trong 24 giờ
+                if (parsed && Array.isArray(parsed.list) && (Date.now() - parsed.ts) < 86400000) {
+                    return parsed.list;
+                }
+            } catch (e) {}
+            return [];
+        }
+
+        function saveCachedProvinces(list) {
+            if (!Array.isArray(list) || !list.length) return;
+            provincesCache = list;
+            try {
+                localStorage.setItem(PROVINCES_CACHE_KEY, JSON.stringify({ ts: Date.now(), list: list }));
+            } catch (e) {}
         }
 
         function updateBadgeUI() {
@@ -886,13 +927,31 @@
             if (payload.address) body.append('address', payload.address);
             if (payload.lat != null) body.append('lat', String(payload.lat));
             if (payload.lng != null) body.append('lng', String(payload.lng));
-
             const res = await fetch(ctxPath + '/api/location/save', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
                 body: body.toString()
             });
             return await res.json();
+        }
+
+        async function ensureProvincesLoaded() {
+            if (provincesCache.length > 0 || loadingProvinces) return;
+            loadingProvinces = true;
+            if (provListEl) {
+                provListEl.innerHTML = '<div class="small text-secondary py-2"><span class="spinner-border spinner-border-sm me-1"></span>Đang tải danh sách khu vực...</div>';
+            }
+            try {
+                const res = await fetch(ctxPath + '/api/location/current');
+                const data = await res.json();
+                if (data.ok && Array.isArray(data.provinces)) {
+                    saveCachedProvinces(data.provinces);
+                }
+            } catch (e) {
+            } finally {
+                loadingProvinces = false;
+                renderProvinces();
+            }
         }
 
         function buildFilteredUrl(targetHref, loc) {
@@ -929,6 +988,7 @@
 
         function renderProvinces() {
             if (!provListEl) return;
+            if (!provincesCache.length) return;
             provListEl.innerHTML = '';
             provincesCache.forEach(function (p) {
                 const btn = document.createElement('button');
@@ -951,8 +1011,12 @@
 
         function openLocationModal(targetUrl) {
             pendingTargetUrl = targetUrl || null;
-            renderProvinces();
             bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            if (provincesCache.length > 0) {
+                renderProvinces();
+            } else {
+                ensureProvincesLoaded();
+            }
         }
 
         if (badgeBtn) {
@@ -971,7 +1035,6 @@
                 gpsStatus.className = 'small text-primary text-center mb-3';
                 gpsStatus.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lấy tọa độ GPS và xác định khu vực...';
                 gpsStatus.classList.remove('d-none');
-
                 navigator.geolocation.getCurrentPosition(async function (pos) {
                     const lat = pos.coords.latitude;
                     const lng = pos.coords.longitude;
@@ -984,7 +1047,6 @@
                         const addr = nom.address || {};
                         const provGuess = addr.city || addr.state || addr.province || addr.county || '';
                         const fullAddr = nom.display_name || provGuess;
-
                         const saved = await syncLocationToServer({
                             provinceName: provGuess,
                             address: fullAddr,
@@ -994,7 +1056,7 @@
                         if (saved.ok) {
                             gpsStatus.className = 'small text-success text-center mb-3 fw-semibold';
                             gpsStatus.textContent = 'Đã định vị: ' + saved.provinceName;
-                            setTimeout(function () { finishSelection(saved); }, 450);
+                            setTimeout(function () { finishSelection(saved); }, 300);
                         } else {
                             gpsStatus.className = 'small text-warning-emphasis text-center mb-3';
                             gpsStatus.textContent = saved.message || 'Vui lòng chọn tỉnh/thành gần bạn nhất bên dưới.';
@@ -1020,7 +1082,6 @@
             const isCarList = href.includes('/cars') && !href.includes('/car/detail');
             const isRideBook = href.includes('/ride/book');
             if (!isCarList && !isRideBook) return;
-
             if (!currentLoc || !currentLoc.provinceId) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
@@ -1031,12 +1092,28 @@
         window.getXanhDiSavedLocation = function () { return currentLoc; };
         window.openXanhDiLocationModal = openLocationModal;
 
+        // Khởi động siêu nhẹ: hiển thị ngay từ localStorage, KHÔNG gọi /api/location/current lặp lại mỗi lần chuyển trang
         (async function bootLocation() {
+            if (currentLoc && currentLoc.provinceId) {
+                updateBadgeUI();
+                // Chỉ đồng bộ ngầm lên server session đúng 1 lần duy nhất mỗi phiên trình duyệt
+                let synced = false;
+                try { synced = sessionStorage.getItem(SESSION_SYNC_KEY) === '1'; } catch (e) {}
+                if (!synced) {
+                    try {
+                        const res = await syncLocationToServer(currentLoc);
+                        if (res && res.ok) saveLocalLoc(res);
+                    } catch (e) {}
+                }
+                return;
+            }
+
+            // Chỉ gọi /api/location/current khi khách mới vào lần đầu (chưa có khu vực trong localStorage)
             try {
                 const res = await fetch(ctxPath + '/api/location/current');
                 const data = await res.json();
                 if (data.ok) {
-                    provincesCache = data.provinces || [];
+                    if (Array.isArray(data.provinces)) saveCachedProvinces(data.provinces);
                     if (data.hasLocation) {
                         saveLocalLoc({
                             provinceId: data.provinceId,
@@ -1046,17 +1123,11 @@
                             lng: data.lng
                         });
                     } else {
-                        const local = loadLocalLoc();
-                        if (local && local.provinceId) {
-                            const synced = await syncLocationToServer(local);
-                            if (synced.ok) saveLocalLoc(synced);
-                        } else {
-                            const p = window.location.pathname;
-                            const isHome = p === ctxPath + '/' || p === ctxPath + '/home' || p.endsWith('/home');
-                            const isTargetList = p.endsWith('/cars') || p.endsWith('/ride/book');
-                            if (isHome || isTargetList) {
-                                setTimeout(function () { openLocationModal(null); }, 400);
-                            }
+                        const p = window.location.pathname;
+                        const isHome = p === ctxPath + '/' || p === ctxPath + '/home' || p.endsWith('/home');
+                        const isTargetList = p.endsWith('/cars') || p.endsWith('/ride/book');
+                        if (isHome || isTargetList) {
+                            setTimeout(function () { openLocationModal(null); }, 400);
                         }
                     }
                 }
@@ -1070,7 +1141,6 @@
     (function initXanhDiChat() {
         const ctxPath = '${pageContext.request.contextPath}';
         const STORAGE_KEY = 'xanhdi_active_ticket';
-
         const toggleBtn = document.getElementById('chatToggleBtn');
         const closeBtn = document.getElementById('chatCloseBtn');
         const switchAgentTopBtn = document.getElementById('switchAgentTopBtn');
@@ -1083,7 +1153,6 @@
         const headerTitle = document.getElementById('chatHeaderTitle');
         const headerStatus = document.getElementById('chatHeaderStatus');
         const headerAvatar = document.getElementById('chatHeaderAvatar');
-
         if (!toggleBtn || !chatBox) return;
 
         const currentUserName = chatBox.dataset.userName || 'Khách hàng';
@@ -1148,14 +1217,12 @@
             const proto = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
             const wsUrl = proto + window.location.host + ctxPath + '/ws/support/' + encodeURIComponent(ticketCode);
             ws = new WebSocket(wsUrl);
-
             ws.onmessage = function (event) {
                 try {
                     const m = JSON.parse(event.data);
                     renderServerMessage(m);
                 } catch (e) {}
             };
-
             ws.onclose = function () {
                 if (mode === 'AGENT' && activeTicketCode === ticketCode) {
                     setTimeout(function () {
@@ -1171,7 +1238,6 @@
             mode = 'AGENT';
             activeTicketCode = ticketCode;
             localStorage.setItem(STORAGE_KEY, ticketCode);
-
             quickRepliesEl.classList.add('d-none');
             switchAgentTopBtn.classList.add('d-none');
             if (endAgentChatBtn) endAgentChatBtn.classList.remove('d-none');
@@ -1200,7 +1266,6 @@
         function restoreExistingSession() {
             const savedTicket = localStorage.getItem(STORAGE_KEY);
             if (!savedTicket) return;
-
             fetch(ctxPath + '/api/support/chat?ticketCode=' + encodeURIComponent(savedTicket) + '&afterId=0')
                 .then(function (r) { return r.json(); })
                 .then(function (data) {
@@ -1220,14 +1285,12 @@
             quickRepliesEl.classList.add('d-none');
             headerStatus.textContent = 'Đang kết nối CSKH...';
             appendSystemNote('Đang kết nối nhân viên CSKH...');
-
             const body = new URLSearchParams();
             body.append('action', 'connect');
             body.append('message', initialReason || 'Yêu cầu gặp CSKH');
-
             fetch(ctxPath + '/api/support/chat', {
                 method: 'POST',
-                headers: {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'},
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
                 body: body.toString()
             })
             .then(function (r) { return r.json(); })
@@ -1237,7 +1300,6 @@
                     return;
                 }
                 enterAgentUi(data.ticketCode, data.staffName, data.staffCode);
-
                 fetch(ctxPath + '/api/support/chat?ticketCode=' + encodeURIComponent(data.ticketCode) + '&afterId=0')
                     .then(function (r) { return r.json(); })
                     .then(function (hist) {
@@ -1276,13 +1338,11 @@
         function handleUserMessage(rawText) {
             const text = rawText.trim();
             if (!text) return;
-
             if (text === '__CONNECT_AGENT__') {
                 appendMessage('Tôi muốn gặp CSKH', 'user');
                 connectToHumanAgent('Yêu cầu gặp CSKH');
                 return;
             }
-
             if (mode === 'AGENT' && activeTicketCode) {
                 if (ws && ws.readyState === WebSocket.OPEN) {
                     ws.send('CUSTOMER|||' + currentUserName + '|||' + text);
@@ -1292,7 +1352,6 @@
                 }
                 return;
             }
-
             appendMessage(escapeHtml(text), 'user');
             setTimeout(function () {
                 const reply = getAiReply(text);
