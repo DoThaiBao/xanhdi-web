@@ -17,8 +17,11 @@ public class Car {
     private double avgRating;
     private int tripCount;
     private String thumbnail;
+    private String imageUrl;
     private String description;
-    private int batteryOrFuelPercent; // % pin hoặc xăng khi giao xe
+    private int batteryOrFuelPercent;
+    private String status = "AVAILABLE"; // AVAILABLE, UNAVAILABLE, MAINTENANCE
+    private int active = 1;
 
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }
@@ -65,8 +68,33 @@ public class Car {
     public int getTripCount() { return tripCount; }
     public void setTripCount(int tripCount) { this.tripCount = tripCount; }
 
-    public String getThumbnail() { return thumbnail; }
-    public void setThumbnail(String thumbnail) { this.thumbnail = thumbnail; }
+    public String getThumbnail() {
+        if (thumbnail != null && !thumbnail.trim().isEmpty()) {
+            return thumbnail.trim();
+        }
+        return imageUrl != null ? imageUrl.trim() : "";
+    }
+
+    public void setThumbnail(String thumbnail) {
+        this.thumbnail = thumbnail;
+        if ((this.imageUrl == null || this.imageUrl.isEmpty()) && thumbnail != null) {
+            this.imageUrl = thumbnail;
+        }
+    }
+
+    public String getImageUrl() {
+        if (imageUrl != null && !imageUrl.trim().isEmpty()) {
+            return imageUrl.trim();
+        }
+        return thumbnail != null ? thumbnail.trim() : "";
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
+        if ((this.thumbnail == null || this.thumbnail.isEmpty()) && imageUrl != null) {
+            this.thumbnail = imageUrl;
+        }
+    }
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
@@ -74,7 +102,9 @@ public class Car {
     public int getBatteryOrFuelPercent() { return batteryOrFuelPercent; }
     public void setBatteryOrFuelPercent(int batteryOrFuelPercent) { this.batteryOrFuelPercent = batteryOrFuelPercent; }
 
-    public boolean isElectric() {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
-    }
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
+    public int getActive() { return active; }
+    public void setActive(int active) { this.active = active; }
 }

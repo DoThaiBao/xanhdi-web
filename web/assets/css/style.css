@@ -21,7 +21,6 @@ body {
     -webkit-font-smoothing: antialiased;
 }
 
-/* Navbar tối giản, mờ nhẹ khi cuộn */
 .eco-navbar {
     background: rgba(255, 255, 255, 0.9);
     backdrop-filter: blur(12px);
@@ -65,7 +64,6 @@ body {
     background-color: var(--eco-mint);
 }
 
-/* Nút bấm chuẩn thương hiệu */
 .btn-eco {
     background-color: var(--eco-primary);
     color: #fff;
@@ -98,7 +96,6 @@ body {
     background-color: var(--eco-mint);
 }
 
-/* Hero bất đối xứng */
 .hero-wrapper {
     padding: 3rem 0 2rem;
 }
@@ -157,7 +154,6 @@ body {
     box-shadow: 0 12px 28px rgba(6, 59, 44, 0.14);
 }
 
-/* Thanh Đặt & Thuê xe tinh gọn */
 .booking-dock {
     background: var(--surface);
     border: 1px solid var(--border-soft);
@@ -213,7 +209,6 @@ body {
     box-shadow: 0 0 0 3px rgba(0, 184, 107, 0.14);
 }
 
-/* Thẻ Xe phong cách Editorial */
 .vehicle-card {
     background: var(--surface);
     border: 1px solid var(--border-soft);
@@ -274,7 +269,6 @@ body {
     font-size: 1.1rem;
 }
 
-/* Khối dịch vụ đôi */
 .service-tile {
     background: var(--surface);
     border: 1px solid var(--border-soft);
@@ -288,14 +282,11 @@ body {
     color: #fff;
     border-color: var(--eco-dark);
 }
-/* =========================================
-   RESPONSIVE CHO MOBILE & TABLET
-   ========================================= */
+
 html, body {
     overflow-x: clip;
 }
 
-/* Màn hình Tablet & Laptop nhỏ (<= 991px) */
 @media (max-width: 991.98px) {
     .hero-wrapper {
         padding: 1.75rem 0 1.5rem;
@@ -310,7 +301,6 @@ html, body {
     }
 }
 
-/* Màn hình Điện thoại (<= 575px) */
 @media (max-width: 575.98px) {
     .hero-visual {
         min-height: 220px;
@@ -325,8 +315,6 @@ html, body {
         padding: 1rem;
         border-radius: 16px;
     }
-
-    /* 2 tab Thuê tự lái / Có tài xế chia đều 50-50 dễ bấm */
     .mode-switcher {
         display: flex;
         width: 100%;
@@ -340,19 +328,15 @@ html, body {
         font-size: 0.84rem;
         padding: 0.55rem 0.5rem;
     }
-
-    /* Ô nhập liệu đủ cao để chạm thoải mái trên cảm ứng */
     .eco-input-group .form-control,
     .eco-input-group .form-select {
         min-height: 44px;
     }
-
     .service-tile {
         padding: 1.35rem;
     }
 }
 
-/* Modal Xem nhanh gọn hơn trên màn hình nhỏ (<= 767px) */
 @media (max-width: 767.98px) {
     #carPreviewModal #pvImg {
         min-height: 190px !important;
@@ -362,9 +346,7 @@ html, body {
         padding: 1.15rem !important;
     }
 }
-/* =========================================
-   MỤC ĐÁNH GIÁ KHÁCH HÀNG
-   ========================================= */
+
 .review-card {
     background: var(--surface);
     border: 1px solid var(--border-soft);
@@ -396,9 +378,7 @@ html, body {
     place-items: center;
     flex-shrink: 0;
 }
-/* =========================================
-   WIDGET CHAT AI & HỖ TRỢ NHÂN VIÊN
-   ========================================= */
+
 .xanhdi-chat-wrapper {
     position: fixed;
     right: 22px;
@@ -582,9 +562,7 @@ html, body {
         max-height: 72vh;
     }
 }
-/* =========================================
-   FORM ĐĂNG KÝ 3 VAI TRÒ & SMS OTP DEMO
-   ========================================= */
+
 .auth-shell {
     border: 1px solid var(--border-soft);
     border-radius: var(--radius-lg);
@@ -662,6 +640,7 @@ html, body {
         width: auto;
     }
 }
+
 .auth-card-clean {
     border: 1px solid var(--border-soft);
     border-radius: var(--radius-lg);
@@ -683,9 +662,7 @@ html, body {
     letter-spacing: 0.45em;
     height: 56px;
 }
-/* =========================================
-   TRANG CHÍNH SÁCH & PHÁP LÝ XANHDI
-   ========================================= */
+
 .policy-hero {
     background: linear-gradient(135deg, #FFFFFF 0%, var(--eco-mint) 100%);
     border: 1px solid var(--border-soft);
@@ -823,8 +800,9 @@ html, body {
         break-inside: avoid;
         border: 1px solid #ccc;
     }
+}
 
-    /* =========================================
+/* =========================================
    DASHBOARD CHỦ XE & TÀI XẾ
    ========================================= */
 .dash-hero {
@@ -995,7 +973,7 @@ html, body {
         padding: 1rem;
     }
 }
-/* Nút Ví hiển thị số dư trực tiếp trên thanh menu */
+
 .wallet-nav-pill {
     background: var(--eco-mint);
     border: 1px solid #C2F0DC;

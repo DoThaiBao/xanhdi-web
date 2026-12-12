@@ -1,4 +1,4 @@
-<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%@ page contentType="text/html;charset=UTF-8" language="java" isELIgnored="false" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <c:set var="ctx" value="${pageContext.request.contextPath}" />
@@ -12,7 +12,7 @@
     <title><c:out value="${not empty pageTitle ? pageTitle : 'XanhDi - Thuê xe & Đặt xe toàn quốc'}" /></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" rel="stylesheet">
-    <link href="${ctx}/assets/css/style.css?v=6" rel="stylesheet">
+    <link href="<%= request.getContextPath() %>/assets/css/style.css?v=6" rel="stylesheet">
 </head>
 <body class="d-flex flex-column min-vh-100">
 
@@ -37,8 +37,14 @@
                     XanhDi <span class="badge bg-dark text-white ms-1" style="font-size: 0.7rem;">Super Admin</span>
                 </a>
             </c:when>
+            <c:when test="${u != null && u.role == 'OWNER'}">
+                <a class="navbar-brand brand-mark" href="${ctx}/owner/dashboard">
+                    <span class="brand-dot"><i class="ri-key-2-line"></i></span>
+                    XanhDi <span class="badge bg-success-subtle text-success ms-1" style="font-size: 0.7rem;">Chủ xe</span>
+                </a>
+            </c:when>
             <c:otherwise>
-                <a class="navbar-brand brand-mark" href="${ctx}/home">
+                <a class="navbar-brand brand-mark" href="<%= request.getContextPath() %>/home">
                     <span class="brand-dot"><i class="ri-charging-pile-2-line"></i></span>
                     XanhDi
                 </a>
@@ -50,7 +56,7 @@
         </button>
 
         <div class="collapse navbar-collapse" id="mainNav">
-            <!-- MENU GIỮA: TÁCH RIÊNG NỘI BỘ VS KHÁCH HÀNG -->
+            <!-- MENU GIỮA -->
             <ul class="navbar-nav mx-auto gap-lg-3 small fw-semibold">
                 <c:choose>
                     <c:when test="${isStaff}">
@@ -66,6 +72,31 @@
                             <li class="nav-item"><a class="nav-link" href="${ctx}/support/desk"><i class="ri-chat-3-line me-1"></i>Bàn Hỗ trợ &amp; Chat trực tuyến</a></li>
                             <li class="nav-item"><a class="nav-link" href="${ctx}/support/desk#kpiSection"><i class="ri-bar-chart-box-line me-1"></i>Thống kê &amp; KPI cá nhân</a></li>
                         </c:if>
+                    </c:when>
+                    <c:when test="${u != null && u.role == 'OWNER'}">
+                        <li class="nav-item">
+                            <a class="nav-link" href="${ctx}/owner/dashboard#statsSection">
+                                <i class="ri-bar-chart-2-line me-1"></i>Thống kê
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="${ctx}/owner/dashboard#ordersSection">
+                                <i class="ri-file-list-3-line me-1"></i>Đơn thuê
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="${ctx}/owner/dashboard#carsSection">
+                                <i class="ri-car-line me-1"></i>Xe của tôi
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="${ctx}/wallet">
+                                <i class="ri-wallet-3-line me-1"></i>Ví doanh thu
+                            </a>
+                        </li>
+                    </c:when>
+                    <c:when test="${u != null && u.role == 'DRIVER'}">
+                        <%-- Ẩn 4 mục ở giữa cho Tài xế --%>
                     </c:when>
                     <c:otherwise>
                         <li class="nav-item"><a class="nav-link" href="${ctx}/cars">Thuê xe tự lái</a></li>
@@ -84,7 +115,6 @@
                         <a href="${ctx}/register" class="btn btn-eco btn-sm px-3">Đăng ký</a>
                     </c:when>
                     <c:otherwise>
-                        <!-- CHỈ HIỆN VÍ TIỀN CHO KHÁCH / TÀI XẾ / CHỦ XE (ẨN VỚI ADMIN & CSKH) -->
                         <c:if test="${!isStaff}">
                             <a href="${ctx}/wallet" class="wallet-nav-pill text-decoration-none d-inline-flex align-items-center gap-1 px-2 py-1 rounded-pill small fw-bold text-success bg-success-subtle">
                                 <i class="ri-wallet-3-fill"></i>

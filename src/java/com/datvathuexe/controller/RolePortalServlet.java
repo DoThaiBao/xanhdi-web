@@ -1,13 +1,15 @@
 package com.datvathuexe.controller;
 
-import com.datvathuexe.model.DriverProfile;
+import com.datvathuexe.dao.CarDAO;
+import com.datvathuexe.dao.DriverDutyDAO;
+import com.datvathuexe.dao.DriverStatsDAO;
+import com.datvathuexe.dao.DriverVehiclePhotoDAO;
+import com.datvathuexe.dao.OwnerAnalyticsDAO;
+import com.datvathuexe.model.Car;
 import com.datvathuexe.model.RentalOrder;
-import com.datvathuexe.model.RideBooking;
 import com.datvathuexe.model.User;
-import com.datvathuexe.util.DriverStore;
 import com.datvathuexe.util.NotificationStore;
 import com.datvathuexe.util.RentalStore;
-import com.datvathuexe.util.RideStore;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -15,11 +17,16 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 
 @WebServlet(name = "RolePortalServlet", urlPatterns = {"/driver/waiting-rides", "/owner/dashboard", "/logout"})
 public class RolePortalServlet extends HttpServlet {
+
+    private final CarDAO carDAO = new CarDAO();
+    private final OwnerAnalyticsDAO analyticsDAO = new OwnerAnalyticsDAO();
+    private final DriverDutyDAO driverDutyDAO = new DriverDutyDAO();
+    private final DriverStatsDAO driverStatsDAO = new DriverStatsDAO();
+    private final DriverVehiclePhotoDAO driverVehiclePhotoDAO = new DriverVehiclePhotoDAO();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -42,19 +49,18 @@ public class RolePortalServlet extends HttpServlet {
                 response.sendRedirect(ctx + "/register/driver");
                 return;
             }
-            DriverProfile profile = DriverStore.findById(currentUser.getId());
-            List<RideBooking> allDriverRides = RideStore.findByDriverId(currentUser.getId());
-            List<RideBooking> pendingRequests = new ArrayList<>();
-            List<RideBooking> scheduledRides = new ArrayList<>();
 
-            for (RideBooking r : allDriverRides) {
-                if ("PENDING_DRIVER".equals(r.getStatus())) pendingRequests.add(r);
-                else scheduledRides.add(r);
-            }
+            DriverDutyDAO.MarketState marketState = driverDutyDAO.getMarketState(currentUser.getId());
+            request.setAttribute("driverOnline", marketState.isOnline());
+            request.setAttribute("driverUpdatedAt", marketState.getUpdatedAtText());
+            request.setAttribute("driverStats", driverStatsDAO.getStatsByDriverId(currentUser.getId()));
 
-            request.setAttribute("driverProfile", profile);
-            request.setAttribute("pendingRequests", pendingRequests);
-            request.setAttribute("myRides", scheduledRides);
+            // Tối đa 3 ảnh xe của tài xế
+            String[] photoSlots = driverVehiclePhotoDAO.getPhotoSlots(currentUser.getId());
+            request.setAttribute("vehiclePhoto1", photoSlots[0]);
+            request.setAttribute("vehiclePhoto2", photoSlots[1]);
+            request.setAttribute("vehiclePhoto3", photoSlots[2]);
+
             request.getRequestDispatcher("/WEB-INF/views/driver/waiting-rides.jsp").forward(request, response);
             return;
         }
@@ -64,11 +70,32 @@ public class RolePortalServlet extends HttpServlet {
                 response.sendRedirect(ctx + "/register/owner");
                 return;
             }
+
+            String tab = request.getParameter("tab");
+            if (tab == null || (!"stats".equals(tab) && !"orders".equals(tab) && !"cars".equals(tab))) {
+                tab = "overview";
+            }
+
+            String period = request.getParameter("period");
+            if (period == null || (!"week".equals(period) && !"quarter".equals(period))) {
+                period = "month";
+            }
+
             List<RentalOrder> ownerOrders = RentalStore.findByOwnerId(currentUser.getId());
             if (ownerOrders.isEmpty()) {
                 ownerOrders = RentalStore.getAllOrders();
             }
+            List<Car> ownerCars = carDAO.findByOwnerId(currentUser.getId());
+
+            request.setAttribute("activeTab", tab);
+            request.setAttribute("activePeriod", period);
             request.setAttribute("ownerOrders", ownerOrders);
+            request.setAttribute("ownerCars", ownerCars);
+
+            if ("stats".equals(tab)) {
+                request.setAttribute("accountingReport", analyticsDAO.getReport(currentUser.getId(), period));
+            }
+
             request.getRequestDispatcher("/WEB-INF/views/owner/dashboard.jsp").forward(request, response);
         }
     }
@@ -82,56 +109,130 @@ public class RolePortalServlet extends HttpServlet {
         HttpSession session = request.getSession(false);
         User currentUser = (session != null) ? (User) session.getAttribute("currentUser") : null;
 
+        // =====================================================
+        // NHÁNH 1: KÊNH TÀI XẾ (/driver/waiting-rides)
+        // =====================================================
         if ("/driver/waiting-rides".equals(path)) {
             if (currentUser == null || !"DRIVER".equals(currentUser.getRole())) {
-                response.sendRedirect(ctx + "/login/driver");
-                return;
-            }
-            if (!"APPROVED".equals(currentUser.getApprovalStatus())) {
-                response.sendRedirect(ctx + "/driver/waiting-rides?pending=1");
+                response.sendRedirect(ctx + "/login");
                 return;
             }
 
-            String action = request.getParameter("action");
-            String rideCode = request.getParameter("rideCode");
+            String driverAction = request.getParameter("action");
 
-            if ("accept".equals(action)) {
-                RideStore.driverAcceptRide(rideCode, currentUser.getId());
-                response.sendRedirect(ctx + "/driver/waiting-rides?msg=accepted");
-                return;
-            } else if ("reject".equals(action)) {
-                RideStore.driverRejectRide(rideCode, currentUser.getId());
-                response.sendRedirect(ctx + "/driver/waiting-rides?msg=rejected");
-                return;
-            } else if ("start".equals(action)) {
-                RideStore.driverStartTrip(rideCode, currentUser.getId());
-                response.sendRedirect(ctx + "/driver/waiting-rides?msg=started");
-                return;
-            } else if ("complete".equals(action)) {
-                RideStore.driverCompleteTrip(rideCode, currentUser.getId());
-                response.sendRedirect(ctx + "/driver/waiting-rides?msg=completed");
-                return;
-            } else if ("driverCancel".equals(action)) {
-                String reasonCode = request.getParameter("reasonCode");
-                String cancelNote = request.getParameter("cancelNote");
-                RideStore.driverCancelRide(rideCode, currentUser.getId(), reasonCode, cancelNote);
-                response.sendRedirect(ctx + "/driver/waiting-rides?msg=cancelled");
+            // Bật / Tắt hiển thị xe trên sàn vĩnh viễn 24/7
+            if ("toggleMarket".equals(driverAction)) {
+                boolean turnOn = "1".equals(request.getParameter("online"));
+                driverDutyDAO.setMarketOnline(currentUser.getId(), turnOn);
+                response.sendRedirect(ctx + "/driver/waiting-rides?market=" + (turnOn ? "on" : "off"));
                 return;
             }
+
+            // Lưu tối đa 3 ảnh thực tế của xe tài xế
+            if ("saveVehiclePhotos".equals(driverAction)) {
+                String p1 = request.getParameter("photo1");
+                String p2 = request.getParameter("photo2");
+                String p3 = request.getParameter("photo3");
+                driverVehiclePhotoDAO.savePhotoSlots(currentUser.getId(), p1, p2, p3);
+                response.sendRedirect(ctx + "/driver/waiting-rides?tab=vehicle&photoSaved=1");
+                return;
+            }
+
             response.sendRedirect(ctx + "/driver/waiting-rides");
             return;
         }
 
+        // =====================================================
+        // NHÁNH 2: KÊNH CHỦ XE (/owner/dashboard)
+        // =====================================================
         if (currentUser == null || !"OWNER".equals(currentUser.getRole())) {
             response.sendRedirect(ctx + "/login/owner");
             return;
         }
+
+        String action = request.getParameter("action");
+
+        if ("toggleCarStatus".equals(action)) {
+            try {
+                int carId = Integer.parseInt(request.getParameter("carId"));
+                boolean putOnline = "1".equals(request.getParameter("putOnline"));
+                boolean ok = carDAO.updateCarListingStatus(carId, currentUser.getId(), putOnline);
+                response.sendRedirect(ctx + "/owner/dashboard?tab=cars&" + (ok ? "carStatusUpdated=1" : "carError=db"));
+            } catch (Exception e) {
+                response.sendRedirect(ctx + "/owner/dashboard?tab=cars&carError=invalid");
+            }
+            return;
+        }
+
+        if ("addCar".equals(action)) {
+            String name = request.getParameter("name");
+            String licensePlate = request.getParameter("licensePlate");
+            String fuelType = request.getParameter("fuelType");
+            String transmission = request.getParameter("transmission");
+            String provinceName = request.getParameter("provinceName");
+            String districtName = request.getParameter("districtName");
+            String description = request.getParameter("description");
+            String imageUrl = request.getParameter("imageUrl");
+
+            int seats = 5;
+            long pricePerDay = 0L;
+            try {
+                seats = Integer.parseInt(request.getParameter("seats"));
+            } catch (Exception ignored) {}
+            try {
+                String rawPrice = request.getParameter("pricePerDay");
+                if (rawPrice != null) {
+                    pricePerDay = Long.parseLong(rawPrice.replaceAll("[^0-9]", ""));
+                }
+            } catch (Exception ignored) {}
+
+            if (name == null || name.trim().isEmpty()
+                    || licensePlate == null || licensePlate.trim().isEmpty()
+                    || pricePerDay <= 0) {
+                response.sendRedirect(ctx + "/owner/dashboard?tab=cars&carError=invalid");
+                return;
+            }
+
+            String normalizedPlate = licensePlate.trim().toUpperCase();
+            if (carDAO.isLicensePlateExists(normalizedPlate)) {
+                response.sendRedirect(ctx + "/owner/dashboard?tab=cars&carError=duplicate");
+                return;
+            }
+
+            Car newCar = new Car();
+            newCar.setOwnerId(currentUser.getId());
+            newCar.setOwnerName(currentUser.getFullName());
+            newCar.setOwnerPhone(currentUser.getPhone());
+            newCar.setName(name.trim());
+            newCar.setLicensePlate(normalizedPlate);
+            newCar.setFuelType((fuelType != null && !fuelType.trim().isEmpty()) ? fuelType.trim() : "ELECTRIC");
+            newCar.setTransmission((transmission != null && !transmission.trim().isEmpty()) ? transmission.trim() : "Số tự động");
+            newCar.setSeats(seats);
+            newCar.setProvinceName((provinceName != null && !provinceName.trim().isEmpty()) ? provinceName.trim() : "TP. Huế");
+            newCar.setDistrictName(districtName != null ? districtName.trim() : "");
+            newCar.setPricePerDay(pricePerDay);
+            newCar.setAvgRating(5.0);
+            newCar.setTripCount(0);
+            newCar.setBatteryOrFuelPercent(95);
+            newCar.setDescription(description != null ? description.trim() : "");
+            String resolvedImg = (imageUrl != null && !imageUrl.trim().isEmpty())
+                    ? imageUrl.trim()
+                    : "https://images.unsplash.com/photo-1617788138017-80ad40651399?auto=format&fit=crop&w=800&q=80";
+            newCar.setImageUrl(resolvedImg);
+            newCar.setThumbnail(resolvedImg);
+            newCar.setStatus("AVAILABLE");
+            newCar.setActive(1);
+
+            boolean inserted = carDAO.insertOwnerCar(newCar);
+            response.sendRedirect(ctx + "/owner/dashboard?tab=cars&" + (inserted ? "carAdded=1" : "carError=db"));
+            return;
+        }
+
         if (!"APPROVED".equals(currentUser.getApprovalStatus())) {
             response.sendRedirect(ctx + "/owner/dashboard?pending=1");
             return;
         }
 
-        String action = request.getParameter("action");
         String orderCode = request.getParameter("orderCode");
         RentalOrder target = RentalStore.findByCode(orderCode);
 
@@ -152,12 +253,6 @@ public class RolePortalServlet extends HttpServlet {
                         "Chủ xe chưa thể nhận lịch cho " + target.getCarName() + ". Bạn vui lòng chọn xe khác nhé.",
                         "/cars"
                 );
-            } else if ("ownerCancel".equals(action)) {
-                String reasonCode = request.getParameter("reasonCode");
-                String cancelNote = request.getParameter("cancelNote");
-                RentalStore.ownerCancelOrder(orderCode, reasonCode, cancelNote);
-                response.sendRedirect(ctx + "/owner/dashboard?cancelled=1");
-                return;
             } else if ("confirmPickupPay".equals(action)) {
                 RentalStore.payRemainingOnPickup(orderCode, "CASH_AT_PICKUP");
                 NotificationStore.push(
@@ -177,6 +272,8 @@ public class RolePortalServlet extends HttpServlet {
             }
         }
 
-        response.sendRedirect(ctx + "/owner/dashboard?updated=1");
+        String returnTab = request.getParameter("returnTab");
+        String tabQuery = ("orders".equals(returnTab)) ? "tab=orders&" : "";
+        response.sendRedirect(ctx + "/owner/dashboard?" + tabQuery + "updated=1");
     }
 }

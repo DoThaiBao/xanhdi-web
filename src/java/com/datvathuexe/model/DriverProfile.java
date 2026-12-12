@@ -1,8 +1,10 @@
-
 package com.datvathuexe.model;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class DriverProfile {
-    private int id;                 // Khớp userId tài xế (ID = 2 là tài khoản tài xế mẫu 0902222222)
+    private int id;                 // Khớp userId tài xế
     private String fullName;        // Chỉ hiện sau khi đặt & tài xế xác nhận
     private String shortName;       // Chỉ hiện 1 tên trước khi đặt (VD: "Tài xế Hùng")
     private String phone;           // Ẩn hoàn toàn trước khi tài xế xác nhận
@@ -18,6 +20,8 @@ public class DriverProfile {
     private int ratingCount = 12;
     private int completedTrips = 12;
     private String bio;
+    private boolean online = true;    // true = Đang mở trên sàn 24/7; false = Tạm ẩn xe
+    private List<String> galleryPhotos = new ArrayList<>();
 
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }
@@ -68,6 +72,28 @@ public class DriverProfile {
 
     public String getBio() { return bio; }
     public void setBio(String bio) { this.bio = bio; }
+
+    public boolean isOnline() { return online; }
+    public void setOnline(boolean online) { this.online = online; }
+
+    public boolean isAvailableOnMarket() {
+        return online && !isSuspended();
+    }
+
+    public List<String> getGalleryPhotos() {
+        if (galleryPhotos == null || galleryPhotos.isEmpty()) {
+            List<String> fallback = new ArrayList<>();
+            if (thumbnail != null && !thumbnail.trim().isEmpty()) {
+                fallback.add(thumbnail.trim());
+            }
+            return fallback;
+        }
+        return galleryPhotos;
+    }
+
+    public void setGalleryPhotos(List<String> galleryPhotos) {
+        this.galleryPhotos = (galleryPhotos != null) ? galleryPhotos : new ArrayList<>();
+    }
 
     public String getMaskedPlate() {
         if (licensePlate == null || licensePlate.length() < 6) return "***-***";

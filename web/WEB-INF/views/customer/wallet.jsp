@@ -29,9 +29,23 @@
             <span class="eco-pill mb-2"><i class="ri-wallet-3-fill text-success"></i> Tài chính cá nhân</span>
             <h1 class="h3 fw-bold mb-0" style="color: var(--eco-dark);">Ví điện tử XanhDi</h1>
         </div>
-        <a href="${ctx}/home" class="btn btn-eco-outline btn-sm">
-            <i class="ri-home-4-line me-1"></i>Về trang chủ
-        </a>
+        <c:choose>
+            <c:when test="${sessionScope.currentUser.role == 'OWNER'}">
+                <a href="${ctx}/owner/dashboard" class="btn btn-eco-outline btn-sm">
+                    <i class="ri-key-2-line me-1"></i>Kênh Chủ xe
+                </a>
+            </c:when>
+            <c:when test="${sessionScope.currentUser.role == 'DRIVER'}">
+                <a href="${ctx}/driver/waiting-rides" class="btn btn-eco-outline btn-sm">
+                    <i class="ri-steering-2-line me-1"></i>Kênh Tài xế
+                </a>
+            </c:when>
+            <c:otherwise>
+                <a href="${ctx}/home" class="btn btn-eco-outline btn-sm">
+                    <i class="ri-home-4-line me-1"></i>Về trang chủ
+                </a>
+            </c:otherwise>
+        </c:choose>
     </div>
 
     <c:if test="${param.msg == 'topup_ok'}">
