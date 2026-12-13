@@ -87,5 +87,11 @@
         icon.className = isPass ? 'ri-eye-off-line' : 'ri-eye-line';
     }
 </script>
-
+<script>
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted) {
+            window.location.reload();
+        }
+    });
+</script>
 <jsp:include page="/WEB-INF/views/common/footer.jsp" />

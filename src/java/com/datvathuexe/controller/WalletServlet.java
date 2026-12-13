@@ -18,17 +18,25 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 @WebServlet(name = "WalletServlet", urlPatterns = {"/wallet"})
 public class WalletServlet extends HttpServlet {
 
     private static volatile boolean tablesReady = false;
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private static final DateTimeFormatter CODE_DATE_FMT = DateTimeFormatter.ofPattern("yyMMdd");
+
+    private static final int MAX_PIN_ATTEMPTS = 5;
+    private static final long PIN_LOCK_MS = 60_000L;
+    private static final ConcurrentHashMap<Integer, Object> USER_LOCKS = new ConcurrentHashMap<>();
 
     public static class SavedBankAccount {
         private int userId;
@@ -77,6 +85,10 @@ public class WalletServlet extends HttpServlet {
             if ("REJECTED".equals(status)) return "Đã từ chối";
             return "Đang phê duyệt rút tiền";
         }
+    }
+
+    private static Object lockForUser(int userId) {
+        return USER_LOCKS.computeIfAbsent(userId, k -> new Object());
     }
 
     private static synchronized void ensureWithdrawTables() {
@@ -131,7 +143,8 @@ public class WalletServlet extends HttpServlet {
                     return acc;
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            System.err.println("[WalletServlet.loadSavedBank] " + e.getMessage());
         }
         return null;
     }
@@ -151,7 +164,8 @@ public class WalletServlet extends HttpServlet {
             ps.setString(4, accountNumber);
             ps.setString(5, pinHash);
             return ps.executeUpdate() > 0;
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            System.err.println("[WalletServlet.saveBankAccount] " + e.getMessage());
             return false;
         }
     }
@@ -181,7 +195,8 @@ public class WalletServlet extends HttpServlet {
                     list.add(item);
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            System.err.println("[WalletServlet.loadWithdrawRequests] " + e.getMessage());
         }
         return list;
     }
@@ -190,16 +205,18 @@ public class WalletServlet extends HttpServlet {
     private static boolean createPendingWithdraw(User user, long amount, String bankName,
                                                  String accountHolder, String accountNumber) {
         ensureWithdrawTables();
+        String reqCode = "WD-" + LocalDate.now().format(CODE_DATE_FMT) + "-"
+                + ThreadLocalRandom.current().nextInt(1000, 10000);
+
         boolean deducted = WalletStore.payFromWallet(
                 user.getId(),
                 amount,
-                null,
+                reqCode,
                 "Đang phê duyệt rút tiền " + String.format("%,d", amount) + "đ về "
                         + bankName + " (" + accountNumber + ")"
         );
         if (!deducted) return false;
 
-        String reqCode = "WD-" + System.currentTimeMillis();
         String sql = "INSERT INTO wallet_withdrawal_requests "
                 + "(req_code, user_id, amount, bank_name, account_holder, account_number, status) "
                 + "VALUES (?, ?, ?, ?, ?, ?, 'PENDING_APPROVAL')";
@@ -222,32 +239,35 @@ public class WalletServlet extends HttpServlet {
             );
             return true;
         } catch (Exception e) {
+            System.err.println("[WalletServlet.createPendingWithdraw] " + e.getMessage());
             WalletStore.refundToWallet(user.getId(), amount, reqCode, "Hoàn tiền do lỗi lưu yêu cầu rút tiền");
             return false;
         }
     }
 
-    /** Phê duyệt yêu cầu rút tiền -> Chuyển sang Đã chuyển về thành công */
-    private static boolean approveWithdrawalRequest(String reqCode, int targetUserId) {
+    /** Chỉ ADMIN / OPERATOR mới được phép phê duyệt lệnh rút tiền */
+    private static boolean approveWithdrawalRequest(String reqCode) {
+        if (reqCode == null || reqCode.trim().isEmpty()) return false;
         ensureWithdrawTables();
-        String selectSql = "SELECT * FROM wallet_withdrawal_requests WHERE req_code = ? AND user_id = ? AND status = 'PENDING_APPROVAL' LIMIT 1";
+        String selectSql = "SELECT * FROM wallet_withdrawal_requests WHERE req_code = ? AND status = 'PENDING_APPROVAL' LIMIT 1";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(selectSql)) {
-            ps.setString(1, reqCode);
-            ps.setInt(2, targetUserId);
+            ps.setString(1, reqCode.trim());
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) return false;
+                int targetUserId = rs.getInt("user_id");
                 long amount = rs.getLong("amount");
                 String bankName = rs.getString("bank_name");
                 String accountNumber = rs.getString("account_number");
 
                 try (PreparedStatement ups = conn.prepareStatement(
-                        "UPDATE wallet_withdrawal_requests SET status = 'APPROVED', processed_at = NOW() WHERE req_code = ? AND status = 'PENDING_APPROVAL'")) {
-                    ups.setString(1, reqCode);
-                    if (ups.executeUpdate() > 0) {
+                        "UPDATE wallet_withdrawal_requests SET status = 'APPROVED', processed_at = NOW() "
+                                + "WHERE req_code = ? AND status = 'PENDING_APPROVAL'")) {
+                    ups.setString(1, reqCode.trim());
+                    if (ups.executeUpdate() == 1) {
                         NotificationStore.push(
                                 targetUserId,
-                                "Đã chuyển về thành công #" + reqCode,
+                                "Đã chuyển về thành công #" + reqCode.trim(),
                                 "Khoản rút " + String.format("%,d", amount) + "đ về " + bankName
                                         + " (" + accountNumber + ") đã được phê duyệt — Đã chuyển về thành công.",
                                 "/wallet"
@@ -256,7 +276,8 @@ public class WalletServlet extends HttpServlet {
                     }
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            System.err.println("[WalletServlet.approveWithdrawalRequest] " + e.getMessage());
         }
         return false;
     }
@@ -271,6 +292,14 @@ public class WalletServlet extends HttpServlet {
         } catch (Exception e) {
             throw new RuntimeException("Lỗi mã hóa mật khẩu rút tiền", e);
         }
+    }
+
+    private static boolean pinMatches(String inputHash, String storedHash) {
+        if (inputHash == null || storedHash == null) return false;
+        return MessageDigest.isEqual(
+                inputHash.getBytes(StandardCharsets.UTF_8),
+                storedHash.getBytes(StandardCharsets.UTF_8)
+        );
     }
 
     private static long parseAmountDigits(String raw) {
@@ -340,9 +369,15 @@ public class WalletServlet extends HttpServlet {
             return;
         }
 
+        // Chỉ quản trị viên hoặc điều phối viên nội bộ mới được duyệt lệnh rút tiền
         if ("approveWithdraw".equals(action)) {
+            String role = user.getRole();
+            if (!"ADMIN".equals(role) && !"OPERATOR".equals(role)) {
+                response.sendRedirect(ctx + "/wallet?tab=withdraw&msg=forbidden");
+                return;
+            }
             String reqCode = trim(request.getParameter("reqCode"));
-            boolean ok = approveWithdrawalRequest(reqCode, user.getId());
+            boolean ok = approveWithdrawalRequest(reqCode);
             response.sendRedirect(ctx + "/wallet?tab=withdraw&msg=" + (ok ? "withdraw_transferred" : "invalid"));
             return;
         }
@@ -365,12 +400,15 @@ public class WalletServlet extends HttpServlet {
         }
 
         if ("withdraw".equals(action)) {
-            if (amount < 50_000L) {
+            if (amount < 50_000L || amount > 100_000_000L) {
                 response.sendRedirect(ctx + "/wallet?tab=withdraw&msg=invalid_amount");
                 return;
             }
-            if (WalletStore.getAvailableBalance(user.getId()) < amount) {
-                response.sendRedirect(ctx + "/wallet?tab=withdraw&msg=insufficient");
+
+            long now = System.currentTimeMillis();
+            Long pinLockedUntil = (Long) session.getAttribute("WITHDRAW_PIN_LOCKED_UNTIL");
+            if (pinLockedUntil != null && now < pinLockedUntil) {
+                response.sendRedirect(ctx + "/wallet?tab=withdraw&msg=pin_locked");
                 return;
             }
 
@@ -381,40 +419,77 @@ public class WalletServlet extends HttpServlet {
             }
             String inputPinHash = hashPin(pin6);
 
-            SavedBankAccount existingBank = loadSavedBank(user.getId());
-            boolean forceEditBank = "1".equals(request.getParameter("editBank"));
-
-            String bankName;
-            String accountHolder;
-            String accountNumber;
-
-            if (existingBank != null && !forceEditBank) {
-                // Đã từng lưu thông tin ngân hàng ở lần rút trước -> Kiểm tra mật khẩu 6 số và dùng lại thông tin đã lưu
-                if (!inputPinHash.equals(existingBank.getPinHash())) {
-                    response.sendRedirect(ctx + "/wallet?tab=withdraw&msg=pin_wrong");
+            synchronized (lockForUser(user.getId())) {
+                if (WalletStore.getAvailableBalance(user.getId()) < amount) {
+                    response.sendRedirect(ctx + "/wallet?tab=withdraw&msg=insufficient");
                     return;
                 }
-                bankName = existingBank.getBankName();
-                accountHolder = existingBank.getAccountHolder();
-                accountNumber = existingBank.getAccountNumber();
-            } else {
-                // Lần rút đầu hoặc khách bấm đổi thông tin ngân hàng -> Lưu thông tin mới vào CSDL
-                bankName = trim(request.getParameter("bankName"));
-                accountHolder = trim(request.getParameter("accountHolder")).toUpperCase();
-                accountNumber = trim(request.getParameter("accountNumber")).replaceAll("[^0-9]", "");
 
-                if (bankName.isEmpty() || accountHolder.isEmpty() || accountNumber.length() < 6) {
-                    response.sendRedirect(ctx + "/wallet?tab=withdraw&msg=bank_missing");
-                    return;
+                SavedBankAccount existingBank = loadSavedBank(user.getId());
+                boolean forceEditBank = "1".equals(request.getParameter("editBank"));
+
+                String bankName;
+                String accountHolder;
+                String accountNumber;
+
+                if (existingBank != null && !forceEditBank) {
+                    if (!pinMatches(inputPinHash, existingBank.getPinHash())) {
+                        recordPinFailure(session, now);
+                        response.sendRedirect(ctx + "/wallet?tab=withdraw&msg=pin_wrong");
+                        return;
+                    }
+                    clearPinFailure(session);
+                    bankName = existingBank.getBankName();
+                    accountHolder = existingBank.getAccountHolder();
+                    accountNumber = existingBank.getAccountNumber();
+                } else {
+                    // Nếu đã có PIN cũ mà đổi ngân hàng, yêu cầu xác nhận PIN hiện tại (nếu form gửi kèm currentWithdrawPin)
+                    if (existingBank != null) {
+                        String currentPin = trim(request.getParameter("currentWithdrawPin"));
+                        if (!currentPin.isEmpty() && !pinMatches(hashPin(currentPin), existingBank.getPinHash())) {
+                            recordPinFailure(session, now);
+                            response.sendRedirect(ctx + "/wallet?tab=withdraw&msg=pin_wrong");
+                            return;
+                        }
+                    }
+
+                    bankName = trim(request.getParameter("bankName"));
+                    accountHolder = trim(request.getParameter("accountHolder")).toUpperCase();
+                    accountNumber = trim(request.getParameter("accountNumber")).replaceAll("[^0-9]", "");
+
+                    if (bankName.isEmpty() || accountHolder.isEmpty() || accountNumber.length() < 6 || accountNumber.length() > 24) {
+                        response.sendRedirect(ctx + "/wallet?tab=withdraw&msg=bank_missing");
+                        return;
+                    }
+                    if (!saveBankAccount(user.getId(), bankName, accountHolder, accountNumber, inputPinHash)) {
+                        response.sendRedirect(ctx + "/wallet?tab=withdraw&msg=bank_missing");
+                        return;
+                    }
+                    clearPinFailure(session);
                 }
-                saveBankAccount(user.getId(), bankName, accountHolder, accountNumber, inputPinHash);
+
+                boolean created = createPendingWithdraw(user, amount, bankName, accountHolder, accountNumber);
+                response.sendRedirect(ctx + "/wallet?tab=withdraw&msg=" + (created ? "withdraw_pending" : "insufficient"));
+                return;
             }
-
-            boolean created = createPendingWithdraw(user, amount, bankName, accountHolder, accountNumber);
-            response.sendRedirect(ctx + "/wallet?tab=withdraw&msg=" + (created ? "withdraw_pending" : "insufficient"));
-            return;
         }
 
         response.sendRedirect(ctx + "/wallet?msg=invalid");
+    }
+
+    private void recordPinFailure(HttpSession session, long now) {
+        Integer failsObj = (Integer) session.getAttribute("WITHDRAW_PIN_FAILS");
+        int fails = (failsObj == null ? 0 : failsObj) + 1;
+        if (fails >= MAX_PIN_ATTEMPTS) {
+            session.setAttribute("WITHDRAW_PIN_LOCKED_UNTIL", now + PIN_LOCK_MS);
+            session.setAttribute("WITHDRAW_PIN_FAILS", 0);
+        } else {
+            session.setAttribute("WITHDRAW_PIN_FAILS", fails);
+        }
+    }
+
+    private void clearPinFailure(HttpSession session) {
+        session.removeAttribute("WITHDRAW_PIN_FAILS");
+        session.removeAttribute("WITHDRAW_PIN_LOCKED_UNTIL");
     }
 }

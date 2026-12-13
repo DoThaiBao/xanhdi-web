@@ -7,11 +7,9 @@ import com.datvathuexe.model.User;
 import com.datvathuexe.util.DBConnection;
 import com.datvathuexe.util.DriverStore;
 import com.datvathuexe.util.NotificationStore;
-import com.datvathuexe.util.PlatformRevenueStore;
 import com.datvathuexe.util.RentalStore;
 import com.datvathuexe.util.RideStore;
 import com.datvathuexe.util.UserStore;
-import com.datvathuexe.util.VoucherStore;
 import com.datvathuexe.util.WalletStore;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -22,8 +20,11 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @WebServlet(name = "OperatorServlet", urlPatterns = {"/operator/dashboard"})
 public class OperatorServlet extends HttpServlet {
@@ -44,14 +45,19 @@ public class OperatorServlet extends HttpServlet {
             return;
         }
 
-        // Tự động quét giải ngân 24h trước khi thống kê
-        WalletStore.processAllMaturedHolds();
-
         List<User> allUsers = UserStore.getAll();
         List<User> pendingProfiles = new ArrayList<>();
-        for (User u : allUsers) {
-            if ("PENDING_APPROVAL".equals(u.getApprovalStatus()) || "PENDING_VERIFY".equals(u.getLicenseStatus())) {
-                pendingProfiles.add(u);
+        int activePartnersCount = 0;
+        
+        if (allUsers != null) {
+            for (User u : allUsers) {
+                if ("PENDING_APPROVAL".equals(u.getApprovalStatus()) || "PENDING_VERIFY".equals(u.getLicenseStatus())) {
+                    pendingProfiles.add(u);
+                }
+                if (("DRIVER".equals(u.getRole()) || "OWNER".equals(u.getRole()))
+                        && "APPROVED".equals(u.getApprovalStatus())) {
+                    activePartnersCount++;
+                }
             }
         }
 
@@ -59,37 +65,63 @@ public class OperatorServlet extends HttpServlet {
         List<RideBooking> rides = RideStore.getAllRides();
         List<DriverProfile> drivers = DriverStore.getAll();
 
+        // Tính toán doanh thu (tránh lỗi null)
         long grossRental = 0L;
         long feeRental = 0L;
-        for (RentalOrder o : orders) {
-            if (!"REJECTED".equals(o.getStatus()) && !"CANCELLED".equals(o.getStatus())) {
-                grossRental += o.getTotalAmount();
-                feeRental += o.getPlatformFee();
+        if (orders != null) {
+            for (RentalOrder o : orders) {
+                if (!"REJECTED".equals(o.getStatus()) && !"CANCELLED".equals(o.getStatus())) {
+                    grossRental += o.getTotalAmount();
+                    feeRental += o.getPlatformFee();
+                }
             }
         }
 
         long grossRide = 0L;
         long feeRide = 0L;
-        for (RideBooking r : rides) {
-            if (!"CANCELLED".equals(r.getStatus()) && !"REJECTED".equals(r.getStatus())) {
-                grossRide += r.getTotalFare();
-                feeRide += r.getPlatformFee();
+        if (rides != null) {
+            for (RideBooking r : rides) {
+                if (!"CANCELLED".equals(r.getStatus()) && !"REJECTED".equals(r.getStatus())) {
+                    grossRide += r.getTotalFare();
+                    feeRide += r.getPlatformFee();
+                }
             }
         }
 
-        PlatformRevenueStore.RevenueSummary revSummary = PlatformRevenueStore.getSummary();
+        // Đọc trực tiếp bảng vouchers
+        // SỬA LỖI TẠI ĐÂY: Thêm <Map<String, Object>>
+        List<Map<String, Object>> voucherList = new ArrayList<>();
+        String vSql = "SELECT code, title, payment_channel, discount_type, discount_value, max_discount, min_order_amount, active "
+                    + "FROM vouchers ORDER BY active DESC, code ASC";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(vSql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                Map<String, Object> row = new HashMap<>();
+                row.put("code", rs.getString("code"));
+                row.put("title", rs.getString("title"));
+                row.put("paymentChannel", rs.getString("payment_channel"));
+                row.put("discountType", rs.getString("discount_type"));
+                row.put("discountValue", rs.getLong("discount_value"));
+                row.put("maxDiscount", rs.getLong("max_discount"));
+                row.put("minOrderAmount", rs.getLong("min_order_amount"));
+                row.put("active", rs.getInt("active") == 1);
+                voucherList.add(row);
+            }
+        } catch (Exception ignored) {
+        }
 
-        request.setAttribute("allUsers", allUsers);
         request.setAttribute("pendingProfiles", pendingProfiles);
-        request.setAttribute("drivers", drivers);
-        request.setAttribute("vouchers", VoucherStore.getAll());
-        request.setAttribute("ordersCount", orders.size());
-        request.setAttribute("ridesCount", rides.size());
+        request.setAttribute("activePartnersCount", activePartnersCount);
+        request.setAttribute("driversCount", drivers != null ? drivers.size() : 0);
+        request.setAttribute("vouchers", voucherList);
+        request.setAttribute("ordersCount", orders != null ? orders.size() : 0);
+        request.setAttribute("ridesCount", rides != null ? rides.size() : 0);
+        
+        // Bổ sung các biến bị thiếu để JSP không bị lỗi
         request.setAttribute("grossRevenue", grossRental + grossRide);
         request.setAttribute("platformFeeIncome", feeRental + feeRide);
         request.setAttribute("totalSystemEscrow", WalletStore.getTotalSystemEscrow());
-        request.setAttribute("revSummary", revSummary);
-        request.setAttribute("revenueLedger", PlatformRevenueStore.getRecentLedger(20));
 
         request.getRequestDispatcher("/WEB-INF/views/operator/dashboard.jsp").forward(request, response);
     }
@@ -109,19 +141,7 @@ public class OperatorServlet extends HttpServlet {
 
         String action = trim(request.getParameter("action"));
 
-        // 0. Quét giải ngân 24h / Test qua 24h
-        if ("settle24hNow".equals(action)) {
-            int settled = WalletStore.processAllMaturedHolds();
-            response.sendRedirect(ctx + "/operator/dashboard?msg=settled&count=" + settled);
-            return;
-        }
-        if ("demoFastForward24h".equals(action)) {
-            int settled = WalletStore.fastForwardAll24hForDemo();
-            response.sendRedirect(ctx + "/operator/dashboard?msg=demo_settled&count=" + settled);
-            return;
-        }
-
-        // 1. Duyệt hồ sơ & xác minh GPLX
+        // 1. Kiểm duyệt hồ sơ & xác minh GPLX đối tác
         if ("verifyUser".equals(action)) {
             int targetId = parseInt(request.getParameter("userId"), -1);
             String decision = trim(request.getParameter("decision"));
@@ -143,6 +163,8 @@ public class OperatorServlet extends HttpServlet {
                                 "Hồ sơ của bạn đã được xác minh thành công trên XanhDi.",
                                 "/customer/profile"
                         );
+                        response.sendRedirect(ctx + "/operator/dashboard?msg=verified");
+                        return;
                     } else if ("REJECT".equals(decision)) {
                         if ("PENDING_APPROVAL".equals(u.getApprovalStatus())) {
                             u.setApprovalStatus("REJECTED");
@@ -158,22 +180,25 @@ public class OperatorServlet extends HttpServlet {
                                 "Bộ phận vận hành ghi nhận hồ sơ hoặc GPLX chưa khớp. Vui lòng cập nhật lại tại mục Hồ sơ & GPLX.",
                                 "/customer/profile"
                         );
+                        response.sendRedirect(ctx + "/operator/dashboard?msg=rejected");
+                        return;
                     }
                     break;
                 }
             }
-            response.sendRedirect(ctx + "/operator/dashboard?msg=verified");
+            response.sendRedirect(ctx + "/operator/dashboard");
             return;
         }
 
-        // 2. Tạo / Cập nhật Voucher khuyến mãi (thuộc quyền Admin Vận hành)
+        // 2. Tạo / Cập nhật Voucher khuyến mãi vận hành
         if ("addVoucher".equals(action)) {
             String code = trim(request.getParameter("code")).toUpperCase();
             String title = trim(request.getParameter("title"));
             String channel = trim(request.getParameter("paymentChannel"));
             String type = trim(request.getParameter("discountType"));
             long val = parseLong(request.getParameter("discountValue"), 0L);
-            long maxDisc = parseLong(request.getParameter("maxDiscount"), val);
+            long rawMax = parseLong(request.getParameter("maxDiscount"), 0L);
+            long maxDisc = (rawMax > 0L) ? rawMax : val;
             long minOrder = parseLong(request.getParameter("minOrderAmount"), 0L);
 
             if (!code.isEmpty() && !title.isEmpty() && val > 0) {
@@ -183,8 +208,8 @@ public class OperatorServlet extends HttpServlet {
                      PreparedStatement ps = conn.prepareStatement(sql)) {
                     ps.setString(1, code);
                     ps.setString(2, title);
-                    ps.setString(3, channel);
-                    ps.setString(4, type);
+                    ps.setString(3, channel.isEmpty() ? "ALL" : channel);
+                    ps.setString(4, type.isEmpty() ? "FIXED" : type);
                     ps.setLong(5, val);
                     ps.setLong(6, maxDisc);
                     ps.setLong(7, minOrder);
@@ -210,7 +235,7 @@ public class OperatorServlet extends HttpServlet {
             return;
         }
 
-        // 4. Gửi thông báo toàn sàn (Broadcast)
+        // 4. Phát thông báo vận hành tới nhóm người dùng
         if ("sendBroadcast".equals(action)) {
             String targetGroup = trim(request.getParameter("targetGroup"));
             String title = trim(request.getParameter("title"));

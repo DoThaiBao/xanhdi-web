@@ -464,8 +464,7 @@
 
                                 <div class="d-flex justify-content-between align-items-center small text-secondary mb-2">
                                     <span>
-                                        <i class="ri-user-3-line me-1"></i><strong class="text-dark"><c:out value="${m.customerName}" /></strong>
-                                        • <c:out value="${m.customerPhone}" />
+                                        <i class="ri-user-3-line me-1"></i><strong class="text-dark"><c:out value="${m.customerName}" /></strong> - <c:out value="${m.customerPhone}" />
                                     </span>
                                     <span class="badge ${mPaidOnline ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}">
                                         <c:choose>
@@ -603,7 +602,11 @@
                         <div class="drv-photo-slot mb-2 drv-pick-photo" id="photoPreviewBox1" data-slot="1" title="Nhấn để chọn ảnh 1">
                             <c:choose>
                                 <c:when test="${not empty vehiclePhoto1}">
-                                    <img src="<c:out value='${vehiclePhoto1}'/>" alt="Ảnh xe 1">
+                                    <c:set var="p1Src" value="${vehiclePhoto1}" />
+                                    <c:if test="${!p1Src.startsWith('http') and !p1Src.startsWith('/')}">
+                                        <c:set var="p1Src" value="${ctx}/${p1Src}" />
+                                    </c:if>
+                                    <img src="<c:out value='${p1Src}'/>" alt="Ảnh xe 1">
                                 </c:when>
                                 <c:otherwise>
                                     <span class="small text-secondary"><i class="ri-image-add-line me-1"></i>Nhấn để chọn ảnh 1</span>
@@ -627,7 +630,11 @@
                         <div class="drv-photo-slot mb-2 drv-pick-photo" id="photoPreviewBox2" data-slot="2" title="Nhấn để chọn ảnh 2">
                             <c:choose>
                                 <c:when test="${not empty vehiclePhoto2}">
-                                    <img src="<c:out value='${vehiclePhoto2}'/>" alt="Ảnh xe 2">
+                                    <c:set var="p2Src" value="${vehiclePhoto2}" />
+                                    <c:if test="${!p2Src.startsWith('http') and !p2Src.startsWith('/')}">
+                                        <c:set var="p2Src" value="${ctx}/${p2Src}" />
+                                    </c:if>
+                                    <img src="<c:out value='${p2Src}'/>" alt="Ảnh xe 2">
                                 </c:when>
                                 <c:otherwise>
                                     <span class="small text-secondary"><i class="ri-image-add-line me-1"></i>Nhấn để chọn ảnh 2</span>
@@ -651,7 +658,11 @@
                         <div class="drv-photo-slot mb-2 drv-pick-photo" id="photoPreviewBox3" data-slot="3" title="Nhấn để chọn ảnh 3">
                             <c:choose>
                                 <c:when test="${not empty vehiclePhoto3}">
-                                    <img src="<c:out value='${vehiclePhoto3}'/>" alt="Ảnh xe 3">
+                                    <c:set var="p3Src" value="${vehiclePhoto3}" />
+                                    <c:if test="${!p3Src.startsWith('http') and !p3Src.startsWith('/')}">
+                                        <c:set var="p3Src" value="${ctx}/${p3Src}" />
+                                    </c:if>
+                                    <img src="<c:out value='${p3Src}'/>" alt="Ảnh xe 3">
                                 </c:when>
                                 <c:otherwise>
                                     <span class="small text-secondary"><i class="ri-image-add-line me-1"></i>Nhấn để chọn ảnh 3</span>
@@ -828,8 +839,10 @@
     </button>
 </nav>
 
+<jsp:include page="/WEB-INF/views/common/footer.jsp" />
+
 <script>
-(function () {
+document.addEventListener('DOMContentLoaded', function () {
     const ctxPath = '${ctx}';
     const triggers = document.querySelectorAll('[data-drv-tab]');
     const paneIds = ['paneWaiting', 'paneMyRides', 'paneVehicle', 'paneStats'];
@@ -1078,7 +1091,5 @@
             }
         });
     }
-})();
+});
 </script>
-
-<jsp:include page="/WEB-INF/views/common/footer.jsp" />

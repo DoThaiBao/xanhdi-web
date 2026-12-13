@@ -10,6 +10,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 @WebServlet(
@@ -22,12 +25,27 @@ public class LoginServlet extends HttpServlet {
     private static final int MAX_LOGIN_FAILS   = 5;
     private static final long LOCK_DURATION_MS = 60_000L;
 
+    private static final class LockState {
+        final int fails;
+        final long lockedUntil;
+
+        LockState(int fails, long lockedUntil) {
+            this.fails = fails;
+            this.lockedUntil = lockedUntil;
+        }
+    }
+
+    private static final ConcurrentHashMap<String, LockState> PHONE_LOCKS = new ConcurrentHashMap<>();
+
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        setNoCacheHeaders(response);
+
         String path = request.getServletPath();
         String ctx = request.getContextPath();
 
+        // Nếu đã đăng nhập mà bấm lùi (Back) về trang login -> giữ nguyên phiên và đẩy về trang chính của vai trò
         HttpSession session = request.getSession(false);
         User currentUser = (session != null) ? (User) session.getAttribute("currentUser") : null;
         if (currentUser != null) {
@@ -66,6 +84,8 @@ public class LoginServlet extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
+        setNoCacheHeaders(response);
+
         String path = request.getServletPath();
 
         if ("/login/driver".equals(path)) {
@@ -96,36 +116,40 @@ public class LoginServlet extends HttpServlet {
         }
 
         HttpSession session = request.getSession(true);
-        Long lockedUntil = (Long) session.getAttribute("LOGIN_LOCKED_UNTIL");
         long now = System.currentTimeMillis();
 
-        if (lockedUntil != null && now < lockedUntil) {
-            long waitSec = (lockedUntil - now) / 1000 + 1;
+        Long sessionLockedUntil = (Long) session.getAttribute("LOGIN_LOCKED_UNTIL");
+        LockState phoneState = phone.isEmpty() ? null : PHONE_LOCKS.get(phone);
+        long phoneLockedUntil = (phoneState != null) ? phoneState.lockedUntil : 0L;
+        long effectiveLockUntil = Math.max(sessionLockedUntil != null ? sessionLockedUntil : 0L, phoneLockedUntil);
+
+        if (now < effectiveLockUntil) {
+            long waitSec = (effectiveLockUntil - now) / 1000 + 1;
             forwardError(request, response, formJsp, phone,
                     "Bạn đã nhập sai quá 5 lần. Vui lòng thử lại sau " + waitSec + " giây.");
             return;
         }
 
         if (!PHONE_PATTERN.matcher(phone).matches() || password.isEmpty()) {
-            forwardError(request, response, formJsp, phone,
-                    "Số điện thoại hoặc mật khẩu chưa chính xác.");
+            int fails = recordLoginFail(session, phone, now);
+            forwardError(request, response, formJsp, phone, buildFailMessage(fails));
             return;
         }
 
         User user = UserStore.findByPhone(phone);
         String hashedInput = UserStore.hashPassword(password);
+        String storedHash = (user != null && user.getPasswordHash() != null)
+                ? user.getPasswordHash()
+                : "0000000000000000000000000000000000000000000000000000000000000000";
 
-        // Gộp kiểm tra tồn tại, mật khẩu và đúng vai trò vào MỘT nhánh duy nhất
-        // Không tiết lộ vai trò hay đường dẫn cổng đăng nhập khác
-        if (user == null
-                || !hashedInput.equals(user.getPasswordHash())
-                || !expectedRole.equals(user.getRole())) {
-            int fails = recordLoginFail(session, now);
-            int remain = MAX_LOGIN_FAILS - fails;
-            String msg = (remain > 0)
-                    ? "Số điện thoại hoặc mật khẩu chưa chính xác. Bạn còn " + remain + " lần thử."
-                    : "Bạn đã nhập sai quá 5 lần. Tài khoản tạm khóa đăng nhập trong 60 giây.";
-            forwardError(request, response, formJsp, phone, msg);
+        boolean passwordOk = MessageDigest.isEqual(
+                hashedInput.getBytes(StandardCharsets.UTF_8),
+                storedHash.getBytes(StandardCharsets.UTF_8)
+        );
+
+        if (user == null || !passwordOk || !expectedRole.equals(user.getRole())) {
+            int fails = recordLoginFail(session, phone, now);
+            forwardError(request, response, formJsp, phone, buildFailMessage(fails));
             return;
         }
 
@@ -137,21 +161,48 @@ public class LoginServlet extends HttpServlet {
 
         session.removeAttribute("LOGIN_FAIL_COUNT");
         session.removeAttribute("LOGIN_LOCKED_UNTIL");
-        session.setAttribute("currentUser", user);
+        PHONE_LOCKS.remove(phone);
+        try {
+            request.changeSessionId();
+        } catch (IllegalStateException ignored) {}
 
+        session.setAttribute("currentUser", user);
         redirectByRole(response, request.getContextPath(), user.getRole());
     }
 
-    private int recordLoginFail(HttpSession session, long now) {
+    private int recordLoginFail(HttpSession session, String phone, long now) {
         Integer failsObj = (Integer) session.getAttribute("LOGIN_FAIL_COUNT");
-        int fails = (failsObj == null ? 0 : failsObj) + 1;
-        if (fails >= MAX_LOGIN_FAILS) {
+        int sessionFails = (failsObj == null ? 0 : failsObj) + 1;
+
+        int phoneFails = 0;
+        if (phone != null && !phone.isEmpty()) {
+            LockState updated = PHONE_LOCKS.compute(phone, (k, prev) -> {
+                int current = (prev == null || now >= prev.lockedUntil) ? 0 : prev.fails;
+                int next = current + 1;
+                if (next >= MAX_LOGIN_FAILS) {
+                    return new LockState(0, now + LOCK_DURATION_MS);
+                }
+                return new LockState(next, 0L);
+            });
+            phoneFails = (updated.lockedUntil > now) ? MAX_LOGIN_FAILS : updated.fails;
+        }
+
+        int effectiveFails = Math.max(sessionFails, phoneFails);
+        if (effectiveFails >= MAX_LOGIN_FAILS) {
             session.setAttribute("LOGIN_LOCKED_UNTIL", now + LOCK_DURATION_MS);
             session.setAttribute("LOGIN_FAIL_COUNT", 0);
             return MAX_LOGIN_FAILS;
         }
-        session.setAttribute("LOGIN_FAIL_COUNT", fails);
-        return fails;
+
+        session.setAttribute("LOGIN_FAIL_COUNT", effectiveFails);
+        return effectiveFails;
+    }
+
+    private String buildFailMessage(int fails) {
+        int remain = MAX_LOGIN_FAILS - fails;
+        return (remain > 0)
+                ? "Số điện thoại hoặc mật khẩu chưa chính xác. Bạn còn " + remain + " lần thử."
+                : "Bạn đã nhập sai quá 5 lần. Tài khoản tạm khóa đăng nhập trong 60 giây.";
     }
 
     private void forwardError(HttpServletRequest request, HttpServletResponse response,
@@ -176,5 +227,11 @@ public class LoginServlet extends HttpServlet {
         } else {
             response.sendRedirect(ctx + "/home");
         }
+    }
+
+    private void setNoCacheHeaders(HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+        response.setHeader("Pragma", "no-cache");
+        response.setDateHeader("Expires", 0);
     }
 }

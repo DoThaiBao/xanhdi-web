@@ -13,7 +13,8 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 
 @WebFilter(urlPatterns = {
-    "/cars", "/car/detail", "/checkout",
+    "/cars", "/car/detail",
+    "/rental/book", "/rental/checkout", "/rental/confirm", "/invoice",
     "/ride/book", "/ride/detail",
     "/customer/*", "/wallet", "/guide"
 })

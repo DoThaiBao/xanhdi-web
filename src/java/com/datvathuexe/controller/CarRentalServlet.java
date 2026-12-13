@@ -16,6 +16,7 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -90,10 +91,10 @@ public class CarRentalServlet extends HttpServlet {
         if ("/customer/rentals".equals(path)) {
             String action = request.getParameter("action");
             String orderCode = request.getParameter("orderCode");
-            if ("cancelBeforeApprove".equals(action)) {
+            if ("cancelBeforeApprove".equals(action) && orderCode != null && !orderCode.trim().isEmpty()) {
                 String refundDest = request.getParameter("refundDestination");
                 String reason = request.getParameter("cancelReason");
-                boolean ok = RentalStore.customerCancelBeforeApprove(orderCode, user.getId(), refundDest, reason);
+                boolean ok = RentalStore.customerCancelBeforeApprove(orderCode.trim(), user.getId(), refundDest, reason);
                 response.sendRedirect(ctx + "/customer/rentals?cancelled=" + (ok ? "1" : "0"));
                 return;
             }
@@ -106,7 +107,6 @@ public class CarRentalServlet extends HttpServlet {
         String provParam = request.getParameter("provinceId");
         HttpSession locSession = request.getSession(false);
 
-        // Tự động lọc đúng khu vực khách đã định vị/chọn nếu URL không truyền tỉnh khác
         if ((provParam == null || provParam.trim().isEmpty()) && locSession != null) {
             Integer savedPid = (Integer) locSession.getAttribute("USER_PROVINCE_ID");
             if (savedPid != null && savedPid > 0) {
@@ -185,8 +185,16 @@ public class CarRentalServlet extends HttpServlet {
             return;
         }
 
-        LocalDateTime start = LocalDateTime.parse(request.getParameter("startDate"));
-        LocalDateTime end = LocalDateTime.parse(request.getParameter("endDate"));
+        LocalDateTime start;
+        LocalDateTime end;
+        try {
+            start = LocalDateTime.parse(request.getParameter("startDate"));
+            end = LocalDateTime.parse(request.getParameter("endDate"));
+        } catch (DateTimeParseException ex) {
+            forwardBackToDetailWithError(request, response, user, car, "Định dạng ngày giờ nhận hoặc trả xe không hợp lệ.");
+            return;
+        }
+
         String paymentPlan = normalizePaymentPlan(request.getParameter("paymentPlan"));
         String deliveryMode = "HOME_DELIVERY".equals(request.getParameter("deliveryMode")) ? "HOME_DELIVERY" : "SELF_PICKUP";
         boolean includeInsurance = "1".equals(request.getParameter("includeInsurance"));
@@ -226,8 +234,16 @@ public class CarRentalServlet extends HttpServlet {
             return;
         }
 
-        LocalDateTime start = LocalDateTime.parse(request.getParameter("startDate"));
-        LocalDateTime end = LocalDateTime.parse(request.getParameter("endDate"));
+        LocalDateTime start;
+        LocalDateTime end;
+        try {
+            start = LocalDateTime.parse(request.getParameter("startDate"));
+            end = LocalDateTime.parse(request.getParameter("endDate"));
+        } catch (DateTimeParseException ex) {
+            forwardBackToDetailWithError(request, response, user, car, "Định dạng ngày giờ nhận hoặc trả xe không hợp lệ.");
+            return;
+        }
+
         String paymentPlan = normalizePaymentPlan(request.getParameter("paymentPlan"));
         String deliveryMode = "HOME_DELIVERY".equals(request.getParameter("deliveryMode")) ? "HOME_DELIVERY" : "SELF_PICKUP";
         String deliveryAddress = request.getParameter("deliveryAddress") != null ? request.getParameter("deliveryAddress").trim() : "";
@@ -253,9 +269,22 @@ public class CarRentalServlet extends HttpServlet {
             String licenseNo = (user.getLicenseNumber() != null && !user.getLicenseNumber().trim().isEmpty())
                     ? user.getLicenseNumber().trim() : "Đã xác thực";
 
-            RentalOrder order = RentalStore.createOrder(
-                    user, car, start, end, deliveryMode, deliveryAddress, paymentPlan,
-                    idNumber, licenseNo, "CASH_AT_PICKUP", null, 0L);
+            RentalOrder order;
+            try {
+                order = RentalStore.createOrder(
+                        user, car, start, end, deliveryMode, deliveryAddress, paymentPlan,
+                        idNumber, licenseNo, "CASH_AT_PICKUP", null, 0L,
+                        includeInsurance, kmEstimate);
+            } catch (IllegalStateException | IllegalArgumentException ex) {
+                forwardBackToDetailWithError(request, response, user, car, ex.getMessage());
+                return;
+            }
+
+            if (order == null || order.getInvoices().isEmpty()) {
+                forwardBackToDetailWithError(request, response, user, car,
+                        "Không thể khởi tạo đơn đặt xe lúc này. Vui lòng thử lại sau ít phút.");
+                return;
+            }
 
             Invoice latestInv = order.getInvoices().get(order.getInvoices().size() - 1);
             NotificationStore.push(
@@ -295,9 +324,12 @@ public class CarRentalServlet extends HttpServlet {
         if (!user.isPhoneVerified()) {
             return "Tài khoản chưa xác thực số điện thoại OTP.";
         }
+        if (startStr == null || endStr == null || startStr.trim().isEmpty() || endStr.trim().isEmpty()) {
+            return "Vui lòng chọn đầy đủ ngày giờ nhận xe và trả xe hợp lệ.";
+        }
         try {
-            LocalDateTime start = LocalDateTime.parse(startStr);
-            LocalDateTime end = LocalDateTime.parse(endStr);
+            LocalDateTime start = LocalDateTime.parse(startStr.trim());
+            LocalDateTime end = LocalDateTime.parse(endStr.trim());
             if (start.isBefore(LocalDateTime.now().plusHours(1))) {
                 return "Thời gian nhận xe cần cách hiện tại tối thiểu 1 giờ để chuẩn bị xe.";
             }
@@ -339,24 +371,35 @@ public class CarRentalServlet extends HttpServlet {
     private void handleInvoiceView(HttpServletRequest request, HttpServletResponse response, String ctx)
             throws ServletException, IOException {
         String code = request.getParameter("code");
-        RentalOrder foundOrder = null;
-        Invoice foundInv = null;
-
-        for (RentalOrder o : RentalStore.getAllOrders()) {
-            for (Invoice inv : o.getInvoices()) {
-                if (inv.getInvoiceCode().equals(code)) {
-                    foundOrder = o;
-                    foundInv = inv;
-                    break;
-                }
-            }
-            if (foundInv != null) break;
+        if (code == null || code.trim().isEmpty()) {
+            response.sendRedirect(ctx + "/cars");
+            return;
         }
 
-        if (foundInv == null && !RentalStore.getAllOrders().isEmpty()) {
-            foundOrder = RentalStore.getAllOrders().get(RentalStore.getAllOrders().size() - 1);
-            if (!foundOrder.getInvoices().isEmpty()) {
-                foundInv = foundOrder.getInvoices().get(foundOrder.getInvoices().size() - 1);
+        String trimmedCode = code.trim();
+        RentalOrder foundOrder = RentalStore.findByInvoiceCode(trimmedCode);
+        if (foundOrder == null) {
+            response.sendRedirect(ctx + "/cars");
+            return;
+        }
+
+        User user = getCurrentUser(request);
+        if (user != null) {
+            String role = user.getRole();
+            boolean isStaff = "ADMIN".equals(role) || "OPERATOR".equals(role) || "SUPPORT".equals(role);
+            boolean isParticipant = (foundOrder.getCustomerId() == user.getId())
+                    || (foundOrder.getOwnerId() == user.getId());
+            if (!isStaff && !isParticipant) {
+                response.sendRedirect(ctx + "/cars");
+                return;
+            }
+        }
+
+        Invoice foundInv = null;
+        for (Invoice inv : foundOrder.getInvoices()) {
+            if (trimmedCode.equals(inv.getInvoiceCode())) {
+                foundInv = inv;
+                break;
             }
         }
 

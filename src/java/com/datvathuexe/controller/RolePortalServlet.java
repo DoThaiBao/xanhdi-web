@@ -10,6 +10,7 @@ import com.datvathuexe.model.DriverProfile;
 import com.datvathuexe.model.RentalOrder;
 import com.datvathuexe.model.RideBooking;
 import com.datvathuexe.model.User;
+import com.datvathuexe.util.CarStore;
 import com.datvathuexe.util.DriverStore;
 import com.datvathuexe.util.ImageStore;
 import com.datvathuexe.util.NotificationStore;
@@ -25,6 +26,7 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @WebServlet(name = "RolePortalServlet", urlPatterns = {"/driver/waiting-rides", "/owner/dashboard", "/logout"})
 public class RolePortalServlet extends HttpServlet {
@@ -75,7 +77,6 @@ public class RolePortalServlet extends HttpServlet {
                 }
             }
 
-            // Đưa chuyến đang chạy / đã nhận lên đầu danh sách "Của tôi"
             List<RideBooking> myRides = new ArrayList<>();
             myRides.addAll(activeRides);
             myRides.addAll(historyRides);
@@ -88,7 +89,6 @@ public class RolePortalServlet extends HttpServlet {
             request.setAttribute("waitingRides", waitingRides);
             request.setAttribute("myRides", myRides);
 
-            // Tối đa 3 ảnh xe của tài xế
             String[] photoSlots = driverVehiclePhotoDAO.getPhotoSlots(currentUser.getId());
             request.setAttribute("vehiclePhoto1", photoSlots[0]);
             request.setAttribute("vehiclePhoto2", photoSlots[1]);
@@ -114,10 +114,8 @@ public class RolePortalServlet extends HttpServlet {
                 period = "month";
             }
 
+            // Chỉ lấy đúng đơn hàng thuộc về chủ xe hiện tại (không fallback toàn bộ sàn)
             List<RentalOrder> ownerOrders = RentalStore.findByOwnerId(currentUser.getId());
-            if (ownerOrders.isEmpty()) {
-                ownerOrders = RentalStore.getAllOrders();
-            }
             List<Car> ownerCars = carDAO.findByOwnerId(currentUser.getId());
 
             request.setAttribute("activeTab", tab);
@@ -156,8 +154,10 @@ public class RolePortalServlet extends HttpServlet {
             if (rideCode == null || rideCode.trim().isEmpty()) {
                 rideCode = request.getParameter("bookingCode");
             }
+            if (rideCode != null) {
+                rideCode = rideCode.trim();
+            }
 
-            // Bật / Tắt hiển thị xe trên sàn vĩnh viễn 24/7
             if ("toggleMarket".equals(driverAction)) {
                 boolean turnOn = "1".equals(request.getParameter("online"));
                 driverDutyDAO.setMarketOnline(currentUser.getId(), turnOn);
@@ -165,7 +165,6 @@ public class RolePortalServlet extends HttpServlet {
                 return;
             }
 
-            // Lưu tối đa 3 ảnh thực tế của xe tài xế
             if ("saveVehiclePhotos".equals(driverAction)) {
                 String p1 = request.getParameter("photo1");
                 String p2 = request.getParameter("photo2");
@@ -175,35 +174,30 @@ public class RolePortalServlet extends HttpServlet {
                 return;
             }
 
-            // Tài xế nhận đơn chờ (PENDING_DRIVER -> ACCEPTED)
             if ("acceptRide".equals(driverAction)) {
                 boolean ok = RideStore.driverAcceptRide(rideCode, currentUser.getId());
                 response.sendRedirect(ctx + "/driver/waiting-rides?tab=myRides&" + (ok ? "accepted=1" : "actionError=1"));
                 return;
             }
 
-            // Tài xế từ chối đơn chờ (PENDING_DRIVER -> REJECTED; hoàn 100% ví nếu khách đã trả online)
             if ("rejectRide".equals(driverAction)) {
                 boolean ok = RideStore.driverRejectRide(rideCode, currentUser.getId());
                 response.sendRedirect(ctx + "/driver/waiting-rides?tab=myRides&" + (ok ? "rejected=1" : "actionError=1"));
                 return;
             }
 
-            // Tài xế xác nhận đã đón khách / khởi hành (ACCEPTED -> IN_PROGRESS)
             if ("startTrip".equals(driverAction)) {
                 boolean ok = RideStore.driverStartTrip(rideCode, currentUser.getId());
                 response.sendRedirect(ctx + "/driver/waiting-rides?tab=myRides&" + (ok ? "started=1" : "actionError=1"));
                 return;
             }
 
-            // Tài xế hoàn thành chuyến (IN_PROGRESS -> COMPLETED)
             if ("completeRide".equals(driverAction)) {
                 boolean ok = RideStore.driverCompleteTrip(rideCode, currentUser.getId());
                 response.sendRedirect(ctx + "/driver/waiting-rides?tab=myRides&" + (ok ? "completed=1" : "actionError=1"));
                 return;
             }
 
-            // Tài xế hủy chuyến sau khi đã nhận (ACCEPTED -> CANCELLED; chỉ tài xế có quyền hủy)
             if ("cancelRide".equals(driverAction)) {
                 String reasonCode = request.getParameter("reasonCode");
                 String customNote = request.getParameter("customNote");
@@ -221,6 +215,11 @@ public class RolePortalServlet extends HttpServlet {
         // =====================================================
         if (currentUser == null || !"OWNER".equals(currentUser.getRole())) {
             response.sendRedirect(ctx + "/login/owner");
+            return;
+        }
+
+        if (!"APPROVED".equals(currentUser.getApprovalStatus())) {
+            response.sendRedirect(ctx + "/owner/dashboard?pending=1");
             return;
         }
 
@@ -289,6 +288,10 @@ public class RolePortalServlet extends HttpServlet {
                 return;
             }
 
+            String resolvedProvince = (provinceName != null && !provinceName.trim().isEmpty())
+                    ? provinceName.trim() : "TP. Huế";
+            int resolvedProvinceId = resolveProvinceId(resolvedProvince);
+
             Car newCar = new Car();
             newCar.setOwnerId(currentUser.getId());
             newCar.setOwnerName(currentUser.getFullName());
@@ -297,8 +300,9 @@ public class RolePortalServlet extends HttpServlet {
             newCar.setLicensePlate(normalizedPlate);
             newCar.setFuelType((fuelType != null && !fuelType.trim().isEmpty()) ? fuelType.trim() : "ELECTRIC");
             newCar.setTransmission((transmission != null && !transmission.trim().isEmpty()) ? transmission.trim() : "Số tự động");
-            newCar.setSeats(seats);
-            newCar.setProvinceName((provinceName != null && !provinceName.trim().isEmpty()) ? provinceName.trim() : "TP. Huế");
+            newCar.setSeats(Math.max(2, Math.min(16, seats)));
+            newCar.setProvinceId(resolvedProvinceId);
+            newCar.setProvinceName(resolvedProvince);
             newCar.setDistrictName(districtName != null ? districtName.trim() : "");
             newCar.setPricePerDay(pricePerDay);
             newCar.setAvgRating(5.0);
@@ -359,13 +363,17 @@ public class RolePortalServlet extends HttpServlet {
                     return;
                 }
 
+                String resolvedProvince = (provinceName != null && !provinceName.trim().isEmpty())
+                        ? provinceName.trim() : "TP. Huế";
+
                 Car editCar = new Car();
                 editCar.setId(carId);
                 editCar.setName(name.trim());
                 editCar.setFuelType((fuelType != null && !fuelType.trim().isEmpty()) ? fuelType.trim() : "ELECTRIC");
                 editCar.setTransmission((transmission != null && !transmission.trim().isEmpty()) ? transmission.trim() : "Số tự động");
-                editCar.setSeats(seats);
-                editCar.setProvinceName((provinceName != null && !provinceName.trim().isEmpty()) ? provinceName.trim() : "TP. Huế");
+                editCar.setSeats(Math.max(2, Math.min(16, seats)));
+                editCar.setProvinceId(resolveProvinceId(resolvedProvince));
+                editCar.setProvinceName(resolvedProvince);
                 editCar.setDistrictName(districtName != null ? districtName.trim() : "");
                 editCar.setPricePerDay(pricePerDay);
                 editCar.setBatteryOrFuelPercent(Math.min(100, Math.max(10, batteryPercent)));
@@ -390,52 +398,69 @@ public class RolePortalServlet extends HttpServlet {
             return;
         }
 
-        if (!"APPROVED".equals(currentUser.getApprovalStatus())) {
-            response.sendRedirect(ctx + "/owner/dashboard?pending=1");
-            return;
-        }
-
         String orderCode = request.getParameter("orderCode");
-        RentalOrder target = RentalStore.findByCode(orderCode);
+        String trimmedOrderCode = (orderCode != null) ? orderCode.trim() : "";
+        RentalOrder target = trimmedOrderCode.isEmpty() ? null : RentalStore.findByCode(trimmedOrderCode);
 
-        if (target != null) {
+        boolean actionSucceeded = false;
+        // Xác thực chủ sở hữu đơn hàng (chống IDOR) và chỉ đẩy thông báo khi DB cập nhật thành công
+        if (target != null && target.getOwnerId() == currentUser.getId()) {
             if ("approve".equals(action)) {
-                RentalStore.ownerApproveOrder(orderCode);
-                NotificationStore.push(
-                        target.getCustomerId(),
-                        "Chủ xe đã duyệt đơn #" + orderCode,
-                        "Đơn thuê " + target.getCarName() + " đã được chủ xe xác nhận lịch.",
-                        "/customer/rentals"
-                );
+                actionSucceeded = RentalStore.ownerApproveOrder(trimmedOrderCode);
+                if (actionSucceeded) {
+                    NotificationStore.push(
+                            target.getCustomerId(),
+                            "Chủ xe đã duyệt đơn #" + trimmedOrderCode,
+                            "Đơn thuê " + target.getCarName() + " đã được chủ xe xác nhận lịch.",
+                            "/customer/rentals"
+                    );
+                }
             } else if ("reject".equals(action)) {
-                RentalStore.ownerRejectOrder(orderCode);
-                NotificationStore.push(
-                        target.getCustomerId(),
-                        "Đơn #" + orderCode + " bị từ chối",
-                        "Chủ xe chưa thể nhận lịch cho " + target.getCarName() + ". Bạn vui lòng chọn xe khác nhé.",
-                        "/cars"
-                );
+                actionSucceeded = RentalStore.ownerRejectOrder(trimmedOrderCode);
+                if (actionSucceeded) {
+                    NotificationStore.push(
+                            target.getCustomerId(),
+                            "Đơn #" + trimmedOrderCode + " bị từ chối",
+                            "Chủ xe chưa thể nhận lịch cho " + target.getCarName() + ". Bạn vui lòng chọn xe khác nhé.",
+                            "/cars"
+                    );
+                }
             } else if ("confirmPickupPay".equals(action)) {
-                RentalStore.payRemainingOnPickup(orderCode, "CASH_AT_PICKUP");
-                NotificationStore.push(
-                        target.getCustomerId(),
-                        "Đã nhận xe & chốt thanh toán #" + orderCode,
-                        "Chủ xe đã xác nhận thu đủ tiền và bàn giao xe " + target.getCarName() + ". Chúc bạn thượng lộ bình an!",
-                        "/customer/rentals"
-                );
+                actionSucceeded = RentalStore.payRemainingOnPickup(trimmedOrderCode, "CASH_AT_PICKUP");
+                if (actionSucceeded) {
+                    NotificationStore.push(
+                            target.getCustomerId(),
+                            "Đã nhận xe & chốt thanh toán #" + trimmedOrderCode,
+                            "Chủ xe đã xác nhận thu đủ tiền và bàn giao xe " + target.getCarName() + ". Chúc bạn thượng lộ bình an!",
+                            "/customer/rentals"
+                    );
+                }
             } else if ("completeTrip".equals(action)) {
-                RentalStore.completeOrder(orderCode);
-                NotificationStore.push(
-                        target.getCustomerId(),
-                        "Hoàn thành chuyến thuê #" + orderCode,
-                        "Chuyến thuê xe " + target.getCarName() + " đã hoàn tất. Cảm ơn bạn đã đồng hành cùng XanhDi!",
-                        "/customer/rentals"
-                );
+                actionSucceeded = RentalStore.completeOrder(trimmedOrderCode);
+                if (actionSucceeded) {
+                    NotificationStore.push(
+                            target.getCustomerId(),
+                            "Hoàn thành chuyến thuê #" + trimmedOrderCode,
+                            "Chuyến thuê xe " + target.getCarName() + " đã hoàn tất. Cảm ơn bạn đã đồng hành cùng XanhDi!",
+                            "/customer/rentals"
+                    );
+                }
             }
         }
 
         String returnTab = request.getParameter("returnTab");
         String tabQuery = ("orders".equals(returnTab)) ? "tab=orders&" : "";
-        response.sendRedirect(ctx + "/owner/dashboard?" + tabQuery + "updated=1");
+        response.sendRedirect(ctx + "/owner/dashboard?" + tabQuery + (actionSucceeded ? "updated=1" : "actionError=1"));
+    }
+
+    private int resolveProvinceId(String provinceName) {
+        if (provinceName == null) return 1;
+        Map<Integer, String> provinces = CarStore.getProvinces();
+        for (Map.Entry<Integer, String> entry : provinces.entrySet()) {
+            if (entry.getValue() != null && entry.getValue().trim().equalsIgnoreCase(provinceName.trim())) {
+                return entry.getKey();
+            }
+        }
+        return 1;
     }
 }

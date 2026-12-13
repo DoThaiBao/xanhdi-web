@@ -177,10 +177,15 @@ public class CheckoutServlet extends HttpServlet {
 
         RentalOrder order = null;
         try {
-            // ĐÃ SỬA: truyền đúng thứ tự tham số theo signature mới
-            order = RentalStore.createOrder(user, car, start, end,
-                    paymentPlan, deliveryMode, deliveryAddress, null, null,
-                    safeVoucher > 0 ? voucherCode : null, channel, safeVoucher);
+            String idNumber = (user.getIdNumber() != null && !user.getIdNumber().trim().isEmpty())
+                    ? user.getIdNumber().trim() : "Đã xác thực";
+            String licenseNo = (user.getLicenseNumber() != null && !user.getLicenseNumber().trim().isEmpty())
+                    ? user.getLicenseNumber().trim() : "Đã xác thực";
+            order = RentalStore.createOrder(
+                    user, car, start, end,
+                    deliveryMode, deliveryAddress, paymentPlan,
+                    idNumber, licenseNo,
+                    channel, safeVoucher > 0 ? voucherCode : null, safeVoucher);
         } catch (Exception e) {
             System.err.println("[CheckoutServlet] createOrder failed: " + e.getMessage());
         }

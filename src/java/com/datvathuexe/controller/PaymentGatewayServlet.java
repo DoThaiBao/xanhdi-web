@@ -327,10 +327,11 @@ public class PaymentGatewayServlet extends HttpServlet {
 
                 RentalOrder order = null;
                 try {
-                    // ĐÃ SỬA: truyền đúng thứ tự tham số theo signature mới
-                    order = RentalStore.createOrder(user, car, start, end,
-                            paymentPlan, deliveryMode, deliveryAddress, idNumber, licenseNo,
-                            voucherCode, "BANK", safeVoucher);
+                    order = RentalStore.createOrder(
+                            user, car, start, end,
+                            deliveryMode, deliveryAddress, paymentPlan,
+                            idNumber, licenseNo,
+                            "BANK", safeVoucher > 0 ? voucherCode : null, safeVoucher);
                 } catch (Exception e) {
                     System.err.println("[PaymentGatewayServlet] createOrder (CHECKOUT) failed: " + e.getMessage());
                 }

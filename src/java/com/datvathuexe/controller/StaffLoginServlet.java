@@ -19,33 +19,26 @@ public class StaffLoginServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        setNoCacheHeaders(response);
+
         String path = request.getServletPath();
         String ctx = request.getContextPath();
 
+        // Đã đăng nhập mà bấm Back quay lại trang login -> giữ nguyên phiên và đẩy về trang làm việc
         HttpSession session = request.getSession(false);
         User currentUser = (session != null) ? (User) session.getAttribute("currentUser") : null;
+        if (currentUser != null) {
+            redirectByRole(response, ctx, currentUser.getRole());
+            return;
+        }
 
         if ("/admin/login".equals(path)) {
-            if (currentUser != null) {
-                if ("OPERATOR".equals(currentUser.getRole())) {
-                    response.sendRedirect(ctx + "/operator/dashboard");
-                    return;
-                }
-                if ("ADMIN".equals(currentUser.getRole())) {
-                    response.sendRedirect(ctx + "/admin/dashboard");
-                    return;
-                }
-            }
             checkDbBeforeShow(request);
             request.getRequestDispatcher("/WEB-INF/views/auth/admin-login.jsp").forward(request, response);
             return;
         }
 
         if ("/support/login".equals(path)) {
-            if (currentUser != null && "SUPPORT".equals(currentUser.getRole())) {
-                response.sendRedirect(ctx + "/support/desk");
-                return;
-            }
             checkDbBeforeShow(request);
             request.getRequestDispatcher("/WEB-INF/views/auth/support-login.jsp").forward(request, response);
         }
@@ -55,6 +48,8 @@ public class StaffLoginServlet extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
+        setNoCacheHeaders(response);
+
         String path = request.getServletPath();
         String ctx = request.getContextPath();
 
@@ -93,13 +88,12 @@ public class StaffLoginServlet extends HttpServlet {
             }
 
             HttpSession session = request.getSession(true);
+            try {
+                request.changeSessionId();
+            } catch (IllegalStateException ignored) {}
             session.setAttribute("currentUser", user);
 
-            if ("ADMIN".equals(user.getRole())) {
-                response.sendRedirect(ctx + "/admin/dashboard");
-            } else {
-                response.sendRedirect(ctx + "/operator/dashboard");
-            }
+            redirectByRole(response, ctx, user.getRole());
             return;
         }
 
@@ -129,8 +123,27 @@ public class StaffLoginServlet extends HttpServlet {
             }
 
             HttpSession session = request.getSession(true);
+            try {
+                request.changeSessionId();
+            } catch (IllegalStateException ignored) {}
             session.setAttribute("currentUser", user);
             response.sendRedirect(ctx + "/support/desk");
+        }
+    }
+
+    private void redirectByRole(HttpServletResponse response, String ctx, String role) throws IOException {
+        if ("ADMIN".equals(role)) {
+            response.sendRedirect(ctx + "/admin/dashboard");
+        } else if ("OPERATOR".equals(role)) {
+            response.sendRedirect(ctx + "/operator/dashboard");
+        } else if ("SUPPORT".equals(role)) {
+            response.sendRedirect(ctx + "/support/desk");
+        } else if ("DRIVER".equals(role)) {
+            response.sendRedirect(ctx + "/driver/waiting-rides");
+        } else if ("OWNER".equals(role)) {
+            response.sendRedirect(ctx + "/owner/dashboard");
+        } else {
+            response.sendRedirect(ctx + "/home");
         }
     }
 
@@ -158,6 +171,12 @@ public class StaffLoginServlet extends HttpServlet {
         request.setAttribute("fStaffCode", staffCode);
         request.setAttribute("fPhone", phone);
         request.getRequestDispatcher("/WEB-INF/views/auth/support-login.jsp").forward(request, response);
+    }
+
+    private void setNoCacheHeaders(HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+        response.setHeader("Pragma", "no-cache");
+        response.setDateHeader("Expires", 0);
     }
 
     private String trim(String s) {
