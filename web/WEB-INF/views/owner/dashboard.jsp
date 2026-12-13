@@ -126,6 +126,28 @@
         height: 300px;
         width: 100%;
     }
+    .owner-photo-slot {
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        border-radius: 10px;
+        border: 1.5px dashed #cbd5e1;
+        background: #f8fafc;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        position: relative;
+        transition: border-color 0.15s ease;
+    }
+    .owner-photo-slot:hover {
+        border-color: var(--eco-primary, #16a34a);
+    }
+    .owner-photo-slot img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
 </style>
 
 <main class="container py-4 py-lg-5 flex-grow-1">
@@ -191,6 +213,11 @@
     <c:if test="${param.carAdded == '1'}">
         <div class="alert alert-success py-2 px-3 small rounded-3 mb-4">
             <i class="ri-checkbox-circle-fill me-1"></i>Đã đăng ký xe mới vào cơ sở dữ liệu thành công!
+        </div>
+    </c:if>
+    <c:if test="${param.carUpdated == '1'}">
+        <div class="alert alert-success py-2 px-3 small rounded-3 mb-4">
+            <i class="ri-checkbox-circle-fill me-1"></i>Đã lưu thông tin và hình ảnh xe mới thành công!
         </div>
     </c:if>
     <c:if test="${param.carStatusUpdated == '1'}">
@@ -567,83 +594,47 @@
             </div>
         </div>
 
-        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
         <script>
         (function () {
-            const labels = [
-                <c:forEach var="r" items="${accountingReport.periodRows}" varStatus="st">
-                    "<c:out value='${r.label}' />"${!st.last ? ',' : ''}
-                </c:forEach>
-            ];
-            const grossData = [
-                <c:forEach var="r" items="${accountingReport.periodRows}" varStatus="st">
-                    ${r.grossRevenue}${!st.last ? ',' : ''}
-                </c:forEach>
-            ];
-            const netData = [
-                <c:forEach var="r" items="${accountingReport.periodRows}" varStatus="st">
-                    ${r.netRevenue}${!st.last ? ',' : ''}
-                </c:forEach>
-            ];
+            const labels = [<c:forEach var="r" items="${accountingReport.periodRows}" varStatus="st">'<c:out value="${r.label}" />'${!st.last ? ',' : ''}</c:forEach>];
+            const grossData = [<c:forEach var="r" items="${accountingReport.periodRows}" varStatus="st">${r.grossRevenue}${!st.last ? ',' : ''}</c:forEach>];
+            const netData = [<c:forEach var="r" items="${accountingReport.periodRows}" varStatus="st">${r.netRevenue}${!st.last ? ',' : ''}</c:forEach>];
 
-            const barCtx = document.getElementById("revenueBarChart");
-            if (barCtx) {
-                new Chart(barCtx, {
+            const barEl = document.getElementById("revenueBarChart");
+            if (barEl && window.Chart) {
+                new Chart(barEl, {
                     type: "bar",
                     data: {
                         labels: labels.length ? labels : ["Chưa có dữ liệu"],
                         datasets: [
-                            {
-                                label: "Doanh thu gộp (đ)",
-                                data: grossData.length ? grossData : [0],
-                                backgroundColor: "rgba(148, 163, 184, 0.45)",
-                                borderRadius: 6
-                            },
-                            {
-                                label: "Thực nhận (đ)",
-                                data: netData.length ? netData : [0],
-                                backgroundColor: "#16a34a",
-                                borderRadius: 6
-                            }
+                            { label: "Doanh thu gộp", data: grossData.length ? grossData : [0], backgroundColor: "rgba(148, 163, 184, 0.55)", borderRadius: 6 },
+                            { label: "Thực nhận (Net)", data: netData.length ? netData : [0], backgroundColor: "#16a34a", borderRadius: 6 }
                         ]
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
                         plugins: { legend: { position: "bottom" } },
-                        scales: {
-                            y: {
-                                beginAtZero: true,
-                                ticks: {
-                                    callback: function (v) { return v.toLocaleString("vi-VN") + "đ"; }
-                                }
-                            }
-                        }
+                        scales: { y: { beginAtZero: true } }
                     }
                 });
             }
 
-            const pieCtx = document.getElementById("orderStatusPieChart");
-            if (pieCtx) {
-                new Chart(pieCtx, {
+            const pieEl = document.getElementById("orderStatusPieChart");
+            if (pieEl && window.Chart) {
+                new Chart(pieEl, {
                     type: "doughnut",
                     data: {
-                        labels: ["Hoàn tất", "Đang chạy / Chờ giao", "Chờ duyệt", "Hủy / Từ chối"],
+                        labels: ["Hoàn tất", "Đang thuê", "Chờ giao xe", "Chờ duyệt", "Hủy / Từ chối"],
                         datasets: [{
-                            data: [
-                                ${accountingReport.completedOrders},
-                                ${accountingReport.activeOrders},
-                                ${accountingReport.pendingOrders},
-                                ${accountingReport.cancelledOrders}
-                            ],
-                            backgroundColor: ["#16a34a", "#0284c7", "#f59e0b", "#ef4444"],
-                            borderWidth: 2
+                            data: [${completedOrderCount}, ${inProgressOrderCount}, ${confirmedOrderCount}, ${pendingOrderCount}, ${cancelledOrderCount}],
+                            backgroundColor: ["#16a34a", "#0ea5e9", "#3b82f6", "#f59e0b", "#ef4444"]
                         }]
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        cutout: "62%",
                         plugins: { legend: { position: "bottom" } }
                     }
                 });
@@ -653,7 +644,7 @@
     </c:if>
 
     <!-- =================================================================== -->
-    <!-- TAB 3: QUẢN LÝ ĐƠN THUÊ (ĐANG THUÊ, ĐÃ THUÊ, CHỜ DUYỆT, TÌM KIẾM)   -->
+    <!-- TAB 3: ĐƠN THUÊ                                                     -->
     <!-- =================================================================== -->
     <c:if test="${currentTab == 'orders'}">
         <section class="bg-white border rounded-4 p-4 shadow-sm">
@@ -739,11 +730,13 @@
                                                     <form action="${ctx}/owner/dashboard" method="post" class="m-0">
                                                         <input type="hidden" name="action" value="approve">
                                                         <input type="hidden" name="orderCode" value="${o.orderCode}">
+                                                        <input type="hidden" name="returnTab" value="orders">
                                                         <button type="submit" class="btn btn-eco btn-sm py-1 px-2">Duyệt</button>
                                                     </form>
                                                     <form action="${ctx}/owner/dashboard" method="post" class="m-0">
                                                         <input type="hidden" name="action" value="reject">
                                                         <input type="hidden" name="orderCode" value="${o.orderCode}">
+                                                        <input type="hidden" name="returnTab" value="orders">
                                                         <button type="submit" class="btn btn-outline-danger btn-sm py-1 px-2">Từ chối</button>
                                                     </form>
                                                 </c:if>
@@ -751,6 +744,7 @@
                                                     <form action="${ctx}/owner/dashboard" method="post" class="m-0">
                                                         <input type="hidden" name="action" value="confirmPickupPay">
                                                         <input type="hidden" name="orderCode" value="${o.orderCode}">
+                                                        <input type="hidden" name="returnTab" value="orders">
                                                         <button type="submit" class="btn btn-primary btn-sm py-1 px-2">Giao xe</button>
                                                     </form>
                                                 </c:if>
@@ -758,6 +752,7 @@
                                                     <form action="${ctx}/owner/dashboard" method="post" class="m-0">
                                                         <input type="hidden" name="action" value="completeTrip">
                                                         <input type="hidden" name="orderCode" value="${o.orderCode}">
+                                                        <input type="hidden" name="returnTab" value="orders">
                                                         <button type="submit" class="btn btn-eco btn-sm py-1 px-2">Hoàn tất</button>
                                                     </form>
                                                 </c:if>
@@ -777,7 +772,7 @@
     </c:if>
 
     <!-- =================================================================== -->
-    <!-- TAB 4: XE CỦA TÔI (LÊN SÀN / TẠM HẠ SÀN / ĐĂNG XE MỚI)             -->
+    <!-- TAB 4: XE CỦA TÔI (LÊN SÀN / TẠM HẠ SÀN / CHỈNH SỬA / ĐĂNG XE MỚI)  -->
     <!-- =================================================================== -->
     <c:if test="${currentTab == 'cars'}">
         <section class="bg-white border rounded-4 p-4 shadow-sm">
@@ -787,7 +782,7 @@
                         <i class="ri-car-line text-success me-1"></i>Đội xe của tôi (${ownerCars.size()})
                     </h5>
                     <div class="small text-secondary">
-                        Quản lý xe thuộc tài khoản của bạn. Có thể tạm hạ xe khỏi sàn bất cứ lúc nào khi xe bảo dưỡng hoặc bận việc gia đình.
+                        Quản lý từng chiếc xe độc lập: chỉnh sửa giá, khu vực, bộ 3 ảnh thực tế hoặc tạm hạ xe khỏi sàn bất cứ lúc nào.
                     </div>
                 </div>
                 <button type="button" class="btn btn-eco btn-sm px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#addCarModal">
@@ -811,11 +806,12 @@
                     <div class="row g-3">
                         <c:forEach var="car" items="${ownerCars}">
                             <c:set var="isPaused" value="${car.status == 'PAUSED' or car.status == 'INACTIVE'}" />
+                            <c:set var="carDisplayImg" value="${not empty car.imageUrl ? car.imageUrl : 'https://images.unsplash.com/photo-1617788138017-80ad40651399?auto=format&fit=crop&w=800&q=80'}" />
                             <div class="col-md-6 col-lg-4 owner-car-card" data-car-state="${isPaused ? 'PAUSED' : 'ONLINE'}">
                                 <div class="border rounded-4 p-3 h-100 d-flex flex-column justify-content-between bg-white ${isPaused ? 'owner-car-paused' : ''}">
                                     <div>
                                         <div class="position-relative mb-3">
-                                            <img src="${not empty car.imageUrl ? car.imageUrl : 'https://images.unsplash.com/photo-1617788138017-80ad40651399?auto=format&fit=crop&w=800&q=80'}"
+                                            <img src="${carDisplayImg}"
                                                  alt="<c:out value='${car.name}' />"
                                                  class="owner-car-thumb">
                                             <span class="position-absolute top-0 end-0 m-2 badge ${isPaused ? 'bg-secondary' : 'bg-success'}">
@@ -832,8 +828,8 @@
                                                 ${car.fuelType == 'ELECTRIC' ? 'Xe điện EV' : 'Xe xăng'}
                                             </span>
                                         </div>
-                                        <div class="small text-secondary mb-2">
-                                            Biển số: <strong class="text-dark"><c:out value="${car.licensePlate}" /></strong> • ${car.seats} chỗ
+                                        <div class="small text-secondary mb-1">
+                                            Biển số: <strong class="text-dark"><c:out value="${car.licensePlate}" /></strong> • ${car.seats} chỗ • <c:out value="${not empty car.transmission ? car.transmission : 'Số tự động'}" />
                                         </div>
                                         <div class="small text-secondary mb-2">
                                             <i class="ri-map-pin-line me-1"></i><c:out value="${car.provinceName}" />
@@ -841,29 +837,51 @@
                                         </div>
                                     </div>
 
-                                    <div class="pt-3 mt-2 border-top d-flex justify-content-between align-items-center gap-2">
-                                        <span class="fw-bold text-success fs-6">
+                                    <div class="pt-3 mt-2 border-top">
+                                        <div class="fw-bold text-success fs-6 mb-2">
                                             <fmt:formatNumber value="${car.pricePerDay}" type="number" groupingUsed="true" />đ/ngày
-                                        </span>
+                                        </div>
 
-                                        <form action="${ctx}/owner/dashboard" method="post" class="m-0">
-                                            <input type="hidden" name="action" value="toggleCarStatus">
-                                            <input type="hidden" name="carId" value="${car.id}">
-                                            <input type="hidden" name="putOnline" value="${isPaused ? '1' : '0'}">
-                                            <c:choose>
-                                                <c:when test="${isPaused}">
-                                                    <button type="submit" class="btn btn-eco btn-sm fw-semibold">
-                                                        <i class="ri-play-circle-line me-1"></i>Đưa lên sàn
-                                                    </button>
-                                                </c:when>
-                                                <c:otherwise>
-                                                    <button type="submit" class="btn btn-outline-warning btn-sm fw-semibold text-dark"
-                                                            onclick="return confirm('Tạm hạ xe này khỏi sàn? Khách hàng sẽ tạm thời không thấy xe này để đặt.');">
-                                                        <i class="ri-pause-circle-line me-1"></i>Tạm hạ sàn
-                                                    </button>
-                                                </c:otherwise>
-                                            </c:choose>
-                                        </form>
+                                        <div class="d-flex gap-2">
+                                            <button type="button"
+                                                    class="btn btn-outline-success btn-sm flex-grow-1 fw-semibold owner-edit-car-btn"
+                                                    data-car-id="${car.id}"
+                                                    data-car-name="<c:out value='${car.name}' />"
+                                                    data-car-plate="<c:out value='${car.licensePlate}' />"
+                                                    data-car-fuel="<c:out value='${car.fuelType}' />"
+                                                    data-car-seats="${car.seats}"
+                                                    data-car-transmission="<c:out value='${car.transmission}' />"
+                                                    data-car-price="${car.pricePerDay}"
+                                                    data-car-province="<c:out value='${car.provinceName}' />"
+                                                    data-car-district="<c:out value='${car.districtName}' />"
+                                                    data-car-battery="${car.batteryOrFuelPercent > 0 ? car.batteryOrFuelPercent : 95}"
+                                                    data-car-desc="<c:out value='${car.description}' />"
+                                                    data-car-img="${carDisplayImg}"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#editCarModal"
+                                                    data-no-loader>
+                                                <i class="ri-edit-box-line me-1"></i>Chỉnh sửa
+                                            </button>
+
+                                            <form action="${ctx}/owner/dashboard" method="post" class="m-0 flex-grow-1">
+                                                <input type="hidden" name="action" value="toggleCarStatus">
+                                                <input type="hidden" name="carId" value="${car.id}">
+                                                <input type="hidden" name="putOnline" value="${isPaused ? '1' : '0'}">
+                                                <c:choose>
+                                                    <c:when test="${isPaused}">
+                                                        <button type="submit" class="btn btn-eco btn-sm w-100 fw-semibold">
+                                                            <i class="ri-play-circle-line me-1"></i>Đưa lên sàn
+                                                        </button>
+                                                    </c:when>
+                                                    <c:otherwise>
+                                                        <button type="submit" class="btn btn-outline-warning btn-sm w-100 fw-semibold text-dark"
+                                                                onclick="return confirm('Tạm hạ xe này khỏi sàn? Khách hàng sẽ tạm thời không thấy xe này để đặt.');">
+                                                            <i class="ri-pause-circle-line me-1"></i>Tạm hạ sàn
+                                                        </button>
+                                                    </c:otherwise>
+                                                </c:choose>
+                                            </form>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -875,16 +893,24 @@
     </c:if>
 </main>
 
-<!-- MODAL ĐĂNG XE MỚI (DÙNG CHUNG) -->
+<!-- ======================================================================= -->
+<!-- MODAL 1: ĐĂNG XE MỚI (UPLOAD TỐI ĐA 3 ẢNH ĐỘC LẬP CHO MỖI XE)          -->
+<!-- ======================================================================= -->
 <div class="modal fade" id="addCarModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content rounded-4 border-0 shadow">
-            <form action="${ctx}/owner/dashboard" method="post">
+            <form id="addCarForm" action="${ctx}/owner/dashboard" method="post" data-no-loader>
                 <input type="hidden" name="action" value="addCar">
+                <input type="hidden" name="imageUrl" id="addCarImageUrl" value="">
+                <input type="hidden" name="photo1Id" id="addPhoto1Id" value="">
+                <input type="hidden" name="photo2Id" id="addPhoto2Id" value="">
+                <input type="hidden" name="photo3Id" id="addPhoto3Id" value="">
+
                 <div class="modal-header border-0 pb-0">
                     <h5 class="modal-title fw-bold">Đăng ký xe mới lên sàn XanhDi</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
+
                 <div class="modal-body row g-3">
                     <div class="col-md-6">
                         <label class="form-label small fw-semibold">Tên xe / Dòng xe</label>
@@ -894,20 +920,31 @@
                         <label class="form-label small fw-semibold">Biển số xe</label>
                         <input type="text" name="licensePlate" class="form-control text-uppercase" placeholder="VD: 75A-888.88" required>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label small fw-semibold">Nhiên liệu</label>
                         <select name="fuelType" class="form-select">
-                            <option value="ELECTRIC">Xe điện (ELECTRIC)</option>
-                            <option value="GASOLINE">Xe xăng (GASOLINE)</option>
+                            <option value="ELECTRIC">Xe điện EV</option>
+                            <option value="GASOLINE">Xe xăng</option>
                         </select>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label small fw-semibold">Số chỗ</label>
                         <select name="seats" class="form-select">
                             <option value="4">4 chỗ</option>
                             <option value="5" selected>5 chỗ</option>
                             <option value="7">7 chỗ</option>
                         </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Hộp số</label>
+                        <select name="transmission" class="form-select">
+                            <option value="Số tự động" selected>Số tự động</option>
+                            <option value="Số sàn">Số sàn</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Pin/Xăng giao (%)</label>
+                        <input type="number" name="batteryOrFuelPercent" class="form-control" min="10" max="100" value="95">
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold">Giá thuê / ngày (đ)</label>
@@ -921,25 +958,173 @@
                         <label class="form-label small fw-semibold">Quận / Huyện / Xã</label>
                         <input type="text" name="districtName" class="form-control" placeholder="VD: Thuận Hóa">
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label small fw-semibold">Hộp số</label>
-                        <select name="transmission" class="form-select">
-                            <option value="Số tự động" selected>Số tự động</option>
-                            <option value="Số sàn">Số sàn</option>
-                        </select>
-                    </div>
+
                     <div class="col-12">
-                        <label class="form-label small fw-semibold">Link ảnh xe (tùy chọn)</label>
-                        <input type="text" name="imageUrl" class="form-control" placeholder="https://...">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label small fw-semibold mb-0">Bộ ảnh thực tế của xe (tối đa 3 ảnh)</label>
+                            <span class="small text-secondary">Ảnh 1 là ảnh đại diện chính</span>
+                        </div>
+                        <div class="row g-2">
+                            <c:forEach var="slot" begin="1" end="3">
+                                <div class="col-4">
+                                    <div class="owner-photo-slot mb-1 add-pick-slot" id="addPreviewBox${slot}" data-slot="${slot}">
+                                        <span class="small text-secondary text-center px-1">
+                                            <i class="ri-image-add-line d-block fs-5"></i>
+                                            <c:choose>
+                                                <c:when test="${slot == 1}">Ảnh 1 (Chính)</c:when>
+                                                <c:when test="${slot == 2}">Ảnh 2 (Nội thất)</c:when>
+                                                <c:otherwise>Ảnh 3 (Góc khác)</c:otherwise>
+                                            </c:choose>
+                                        </span>
+                                    </div>
+                                    <input type="file" class="d-none add-file-input" id="addFile${slot}" data-slot="${slot}" accept="image/jpeg,image/png,image/webp">
+                                    <div class="d-flex gap-1">
+                                        <button type="button" class="btn btn-outline-success btn-sm flex-grow-1 py-0 add-pick-slot" data-slot="${slot}" data-no-loader style="font-size:0.75rem;">
+                                            <i class="ri-upload-2-line"></i> Chọn
+                                        </button>
+                                        <button type="button" class="btn btn-outline-danger btn-sm py-0 d-none add-clear-slot" id="addClearBtn${slot}" data-slot="${slot}" data-no-loader style="font-size:0.75rem;">
+                                            <i class="ri-close-line"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </c:forEach>
+                        </div>
                     </div>
+
                     <div class="col-12">
                         <label class="form-label small fw-semibold">Mô tả xe &amp; điều kiện giao nhận</label>
                         <textarea name="description" rows="2" class="form-control" placeholder="Tình trạng xe, mức pin/xăng bàn giao, lưu ý thuê xe..."></textarea>
                     </div>
+                    <div class="col-12">
+                        <div id="addCarFormError" class="alert alert-danger py-2 px-3 small rounded-3 d-none mb-0"></div>
+                    </div>
                 </div>
+
                 <div class="modal-footer border-0 pt-0">
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
-                    <button type="submit" class="btn btn-eco fw-semibold">Lưu &amp; Đưa xe lên sàn</button>
+                    <button type="submit" id="addCarSubmitBtn" class="btn btn-eco fw-semibold">
+                        <i class="ri-save-3-line me-1"></i>Lưu &amp; Đưa xe lên sàn
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- MODAL 2: CHỈNH SỬA THÔNG TIN + BỘ 3 ẢNH CHO XE ĐÃ ĐĂNG                 -->
+<!-- ======================================================================= -->
+<div class="modal fade" id="editCarModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form id="editCarForm" action="${ctx}/owner/dashboard" method="post" data-no-loader>
+                <input type="hidden" name="action" value="updateCar">
+                <input type="hidden" name="carId" id="editCarId" value="">
+                <input type="hidden" name="imageUrl" id="editCarImageUrl" value="">
+                <input type="hidden" name="clearPhoto2" id="editClearPhoto2" value="0">
+                <input type="hidden" name="clearPhoto3" id="editClearPhoto3" value="0">
+
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold">
+                        <i class="ri-edit-box-line text-success me-1"></i>Chỉnh sửa thông tin xe
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Tên xe / Dòng xe</label>
+                        <input type="text" name="name" id="editCarName" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">
+                            Biển số xe <span class="badge bg-secondary-subtle text-secondary ms-1"><i class="ri-lock-line"></i> Cố định</span>
+                        </label>
+                        <input type="text" id="editCarPlate" class="form-control bg-light text-secondary fw-semibold" readonly>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Nhiên liệu</label>
+                        <select name="fuelType" id="editCarFuel" class="form-select">
+                            <option value="ELECTRIC">Xe điện EV</option>
+                            <option value="GASOLINE">Xe xăng</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Số chỗ</label>
+                        <select name="seats" id="editCarSeats" class="form-select">
+                            <option value="4">4 chỗ</option>
+                            <option value="5">5 chỗ</option>
+                            <option value="7">7 chỗ</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Hộp số</label>
+                        <select name="transmission" id="editCarTransmission" class="form-select">
+                            <option value="Số tự động">Số tự động</option>
+                            <option value="Số sàn">Số sàn</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Pin/Xăng giao (%)</label>
+                        <input type="number" name="batteryOrFuelPercent" id="editCarBattery" class="form-control" min="10" max="100" value="95">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Giá thuê / ngày (đ)</label>
+                        <input type="number" name="pricePerDay" id="editCarPrice" class="form-control" min="100000" step="10000" required>
+                        <div class="form-text" style="font-size: 0.72rem;">Giá mới chỉ áp dụng cho đơn đặt mới.</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Tỉnh / Thành phố</label>
+                        <input type="text" name="provinceName" id="editCarProvince" class="form-control" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Quận / Huyện / Xã</label>
+                        <input type="text" name="districtName" id="editCarDistrict" class="form-control">
+                    </div>
+
+                    <div class="col-12">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label small fw-semibold mb-0">Hình ảnh xe (bấm để đổi hoặc thêm ảnh)</label>
+                            <span class="small text-secondary">Lưu độc lập theo từng xe</span>
+                        </div>
+                        <div class="row g-2">
+                            <c:forEach var="slot" begin="1" end="3">
+                                <div class="col-4">
+                                    <div class="owner-photo-slot mb-1 edit-pick-slot" id="editPreviewBox${slot}" data-slot="${slot}">
+                                        <span class="small text-secondary text-center px-1">
+                                            <i class="ri-image-add-line d-block fs-5"></i>Ảnh ${slot}
+                                        </span>
+                                    </div>
+                                    <input type="file" class="d-none edit-file-input" id="editFile${slot}" data-slot="${slot}" accept="image/jpeg,image/png,image/webp">
+                                    <div class="d-flex gap-1">
+                                        <button type="button" class="btn btn-outline-success btn-sm flex-grow-1 py-0 edit-pick-slot" data-slot="${slot}" data-no-loader style="font-size:0.75rem;">
+                                            <i class="ri-camera-line"></i> ${slot == 1 ? 'Đổi ảnh chính' : 'Upload'}
+                                        </button>
+                                        <c:if test="${slot > 1}">
+                                            <button type="button" class="btn btn-outline-danger btn-sm py-0 d-none edit-clear-slot" id="editClearBtn${slot}" data-slot="${slot}" data-no-loader style="font-size:0.75rem;" title="Xóa ảnh phụ">
+                                                <i class="ri-delete-bin-line"></i>
+                                            </button>
+                                        </c:if>
+                                    </div>
+                                </div>
+                            </c:forEach>
+                        </div>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">Mô tả xe &amp; điều kiện giao nhận</label>
+                        <textarea name="description" id="editCarDescription" rows="2" class="form-control"></textarea>
+                    </div>
+                    <div class="col-12">
+                        <div id="editCarFormError" class="alert alert-danger py-2 px-3 small rounded-3 d-none mb-0"></div>
+                    </div>
+                </div>
+
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" id="editCarSubmitBtn" class="btn btn-eco fw-semibold">
+                        <i class="ri-save-3-line me-1"></i>Lưu thay đổi
+                    </button>
                 </div>
             </form>
         </div>
@@ -948,6 +1133,8 @@
 
 <script>
 (function () {
+    const ctxPath = '${ctx}';
+
     // 1. Lọc & tìm kiếm đơn thuê ở Tab Đơn thuê
     const filterButtons = document.querySelectorAll("#ownerOrderFilters .owner-filter-btn");
     const orderRows = document.querySelectorAll(".owner-order-row");
@@ -976,9 +1163,7 @@
             applyOrderFilter();
         });
     });
-    if (searchInput) {
-        searchInput.addEventListener("input", applyOrderFilter);
-    }
+    if (searchInput) searchInput.addEventListener("input", applyOrderFilter);
 
     // 2. Lọc xe Đang lên sàn / Đang tạm ẩn ở Tab Xe của tôi
     const carButtons = document.querySelectorAll("#ownerCarFilters .owner-filter-btn");
@@ -994,6 +1179,291 @@
             });
         });
     });
+
+    // 3. Tiện ích chung: Nén ảnh & Upload lên MediaServlet
+    function compressImage(file, maxWidth, quality) {
+        return new Promise(function (resolve, reject) {
+            const reader = new FileReader();
+            reader.onload = function (ev) {
+                const img = new Image();
+                img.onload = function () {
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxWidth) {
+                        h = Math.round(h * (maxWidth / w));
+                        w = maxWidth;
+                    }
+                    const canvas = document.createElement("canvas");
+                    canvas.width = w;
+                    canvas.height = h;
+                    canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+                    canvas.toBlob(function (blob) {
+                        if (!blob) return reject(new Error("Không thể nén ảnh."));
+                        const baseName = (file.name || "car").replace(/\.\w+$/, "");
+                        resolve(new File([blob], baseName + ".jpg", { type: "image/jpeg" }));
+                    }, "image/jpeg", quality);
+                };
+                img.onerror = function () { reject(new Error("Tệp ảnh không hợp lệ.")); };
+                img.src = ev.target.result;
+            };
+            reader.onerror = function () { reject(new Error("Không thể đọc tệp ảnh.")); };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    async function uploadCarPhoto(file, targetType, targetId, replaceOld) {
+        const compressed = await compressImage(file, 1200, 0.82);
+        const fd = new FormData();
+        fd.append("file", compressed);
+        fd.append("targetType", targetType);
+        fd.append("targetId", String(targetId || 0));
+        fd.append("replaceOld", String(Boolean(replaceOld)));
+
+        const res = await fetch(ctxPath + "/api/media/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!data.ok || !data.imageUrl) {
+            throw new Error(data.message || "Không thể tải ảnh lên máy chủ.");
+        }
+        return data;
+    }
+
+    function slotPlaceholderHtml(slot) {
+        const label = slot === "1" ? "Ảnh 1 (Chính)" : (slot === "2" ? "Ảnh 2 (Nội thất)" : "Ảnh 3 (Góc khác)");
+        return '<span class="small text-secondary text-center px-1"><i class="ri-image-add-line d-block fs-5"></i>' + label + '</span>';
+    }
+
+    // 4. Modal ĐĂNG XE MỚI (3 ảnh độc lập cho mỗi xe)
+    const addPending = { "1": null, "2": null, "3": null };
+    const addForm = document.getElementById("addCarForm");
+    const addModalEl = document.getElementById("addCarModal");
+    const addSubmitBtn = document.getElementById("addCarSubmitBtn");
+    const addErrBox = document.getElementById("addCarFormError");
+
+    if (addModalEl) {
+        addModalEl.addEventListener("hidden.bs.modal", function () {
+            ["1", "2", "3"].forEach(function (slot) {
+                addPending[slot] = null;
+                const input = document.getElementById("addFile" + slot);
+                const box = document.getElementById("addPreviewBox" + slot);
+                const clearBtn = document.getElementById("addClearBtn" + slot);
+                const hiddenId = document.getElementById("addPhoto" + slot + "Id");
+                if (input) input.value = "";
+                if (box) box.innerHTML = slotPlaceholderHtml(slot);
+                if (clearBtn) clearBtn.classList.add("d-none");
+                if (hiddenId) hiddenId.value = "";
+            });
+            const urlInput = document.getElementById("addCarImageUrl");
+            if (urlInput) urlInput.value = "";
+            if (addErrBox) addErrBox.classList.add("d-none");
+        });
+    }
+
+    document.querySelectorAll(".add-pick-slot").forEach(function (el) {
+        el.addEventListener("click", function () {
+            const input = document.getElementById("addFile" + el.dataset.slot);
+            if (input) input.click();
+        });
+    });
+
+    document.querySelectorAll(".add-file-input").forEach(function (input) {
+        input.addEventListener("change", function () {
+            const slot = input.dataset.slot;
+            const file = input.files && input.files[0];
+            if (!file) return;
+            if (!file.type.startsWith("image/")) {
+                alert("Vui lòng chọn đúng tệp ảnh (JPG, PNG, WEBP).");
+                input.value = "";
+                return;
+            }
+            addPending[slot] = file;
+            const box = document.getElementById("addPreviewBox" + slot);
+            const clearBtn = document.getElementById("addClearBtn" + slot);
+            if (box) box.innerHTML = '<img src="' + URL.createObjectURL(file) + '" alt="Ảnh xe ' + slot + '">';
+            if (clearBtn) clearBtn.classList.remove("d-none");
+        });
+    });
+
+    document.querySelectorAll(".add-clear-slot").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            const slot = btn.dataset.slot;
+            addPending[slot] = null;
+            const input = document.getElementById("addFile" + slot);
+            const box = document.getElementById("addPreviewBox" + slot);
+            if (input) input.value = "";
+            if (box) box.innerHTML = slotPlaceholderHtml(slot);
+            btn.classList.add("d-none");
+        });
+    });
+
+    if (addForm) {
+        addForm.addEventListener("submit", async function (e) {
+            const hasAnyFile = addPending["1"] || addPending["2"] || addPending["3"];
+            if (!hasAnyFile) return;
+
+            e.preventDefault();
+            addErrBox.classList.add("d-none");
+            addSubmitBtn.disabled = true;
+            addSubmitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tải ảnh &amp; đăng xe...';
+            if (window.showXanhDiLoader) window.showXanhDiLoader("Đang nén và lưu bộ ảnh xe mới...");
+
+            try {
+                for (const slot of ["1", "2", "3"]) {
+                    if (!addPending[slot]) continue;
+                    const uploaded = await uploadCarPhoto(addPending[slot], "OWNER_CAR_TEMP", 0, false);
+                    document.getElementById("addPhoto" + slot + "Id").value = uploaded.imageId;
+                    if (slot === "1") {
+                        document.getElementById("addCarImageUrl").value = uploaded.imageUrl;
+                    }
+                    addPending[slot] = null;
+                }
+                HTMLFormElement.prototype.submit.call(addForm);
+            } catch (err) {
+                if (window.hideXanhDiLoader) window.hideXanhDiLoader();
+                addSubmitBtn.disabled = false;
+                addSubmitBtn.innerHTML = '<i class="ri-save-3-line me-1"></i>Lưu &amp; Đưa xe lên sàn';
+                addErrBox.textContent = err.message || "Lỗi khi tải ảnh xe mới.";
+                addErrBox.classList.remove("d-none");
+            }
+        });
+    }
+
+    // 5. Modal CHỈNH SỬA XE (Thông tin + Bộ 3 ảnh riêng của từng xe)
+    const editPending = { "1": null, "2": null, "3": null };
+    const editForm = document.getElementById("editCarForm");
+    const editSubmitBtn = document.getElementById("editCarSubmitBtn");
+    const editErrBox = document.getElementById("editCarFormError");
+
+    document.querySelectorAll(".owner-edit-car-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            const carId = btn.dataset.carId || "";
+            editPending["1"] = null;
+            editPending["2"] = null;
+            editPending["3"] = null;
+
+            document.getElementById("editCarId").value = carId;
+            document.getElementById("editCarName").value = btn.dataset.carName || "";
+            document.getElementById("editCarPlate").value = btn.dataset.carPlate || "";
+            document.getElementById("editCarFuel").value = btn.dataset.carFuel || "ELECTRIC";
+            document.getElementById("editCarSeats").value = btn.dataset.carSeats || "5";
+            document.getElementById("editCarTransmission").value = btn.dataset.carTransmission || "Số tự động";
+            document.getElementById("editCarPrice").value = btn.dataset.carPrice || "";
+            document.getElementById("editCarProvince").value = btn.dataset.carProvince || "";
+            document.getElementById("editCarDistrict").value = btn.dataset.carDistrict || "";
+            document.getElementById("editCarBattery").value = btn.dataset.carBattery || "95";
+            document.getElementById("editCarDescription").value = btn.dataset.carDesc || "";
+            document.getElementById("editCarImageUrl").value = btn.dataset.carImg || "";
+            document.getElementById("editClearPhoto2").value = "0";
+            document.getElementById("editClearPhoto3").value = "0";
+            editErrBox.classList.add("d-none");
+
+            ["1", "2", "3"].forEach(function (slot) {
+                const f = document.getElementById("editFile" + slot);
+                if (f) f.value = "";
+            });
+
+            const box1 = document.getElementById("editPreviewBox1");
+            if (box1) {
+                box1.innerHTML = btn.dataset.carImg
+                    ? '<img src="' + btn.dataset.carImg + '" alt="Ảnh chính">'
+                    : slotPlaceholderHtml("1");
+            }
+            document.getElementById("editPreviewBox2").innerHTML = slotPlaceholderHtml("2");
+            document.getElementById("editPreviewBox3").innerHTML = slotPlaceholderHtml("3");
+            document.getElementById("editClearBtn2").classList.add("d-none");
+            document.getElementById("editClearBtn3").classList.add("d-none");
+
+            if (carId) {
+                fetch(ctxPath + "/api/media/car-photos?carId=" + encodeURIComponent(carId))
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        if (!d || !d.ok) return;
+                        if (d.photo2) {
+                            document.getElementById("editPreviewBox2").innerHTML = '<img src="' + d.photo2 + '" alt="Ảnh phụ 2">';
+                            document.getElementById("editClearBtn2").classList.remove("d-none");
+                        }
+                        if (d.photo3) {
+                            document.getElementById("editPreviewBox3").innerHTML = '<img src="' + d.photo3 + '" alt="Ảnh phụ 3">';
+                            document.getElementById("editClearBtn3").classList.remove("d-none");
+                        }
+                    })
+                    .catch(function () {});
+            }
+        });
+    });
+
+    document.querySelectorAll(".edit-pick-slot").forEach(function (el) {
+        el.addEventListener("click", function () {
+            const input = document.getElementById("editFile" + el.dataset.slot);
+            if (input) input.click();
+        });
+    });
+
+    document.querySelectorAll(".edit-file-input").forEach(function (input) {
+        input.addEventListener("change", function () {
+            const slot = input.dataset.slot;
+            const file = input.files && input.files[0];
+            if (!file) return;
+            if (!file.type.startsWith("image/")) {
+                alert("Vui lòng chọn đúng tệp ảnh (JPG, PNG, WEBP).");
+                input.value = "";
+                return;
+            }
+            editPending[slot] = file;
+            const box = document.getElementById("editPreviewBox" + slot);
+            if (box) box.innerHTML = '<img src="' + URL.createObjectURL(file) + '" alt="Ảnh xe ' + slot + '">';
+            if (slot === "2") {
+                document.getElementById("editClearPhoto2").value = "0";
+                document.getElementById("editClearBtn2").classList.remove("d-none");
+            }
+            if (slot === "3") {
+                document.getElementById("editClearPhoto3").value = "0";
+                document.getElementById("editClearBtn3").classList.remove("d-none");
+            }
+        });
+    });
+
+    document.querySelectorAll(".edit-clear-slot").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            const slot = btn.dataset.slot;
+            editPending[slot] = null;
+            document.getElementById("editFile" + slot).value = "";
+            document.getElementById("editPreviewBox" + slot).innerHTML = slotPlaceholderHtml(slot);
+            document.getElementById("editClearPhoto" + slot).value = "1";
+            btn.classList.add("d-none");
+        });
+    });
+
+    if (editForm) {
+        editForm.addEventListener("submit", async function (e) {
+            const hasAnyFile = editPending["1"] || editPending["2"] || editPending["3"];
+            if (!hasAnyFile) return;
+
+            e.preventDefault();
+            editErrBox.classList.add("d-none");
+            editSubmitBtn.disabled = true;
+            editSubmitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tải ảnh &amp; lưu thay đổi...';
+            if (window.showXanhDiLoader) window.showXanhDiLoader("Đang nén và cập nhật thông tin xe...");
+
+            try {
+                const carId = document.getElementById("editCarId").value;
+                for (const slot of ["1", "2", "3"]) {
+                    if (!editPending[slot]) continue;
+                    const uploaded = await uploadCarPhoto(editPending[slot], "OWNER_CAR_" + slot, carId, true);
+                    if (slot === "1") {
+                        document.getElementById("editCarImageUrl").value = uploaded.imageUrl;
+                    }
+                    editPending[slot] = null;
+                }
+                HTMLFormElement.prototype.submit.call(editForm);
+            } catch (err) {
+                if (window.hideXanhDiLoader) window.hideXanhDiLoader();
+                editSubmitBtn.disabled = false;
+                editSubmitBtn.innerHTML = '<i class="ri-save-3-line me-1"></i>Lưu thay đổi';
+                editErrBox.textContent = err.message || "Lỗi khi cập nhật ảnh xe.";
+                editErrBox.classList.remove("d-none");
+            }
+        });
+    }
 })();
 </script>
 

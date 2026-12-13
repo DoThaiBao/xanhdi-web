@@ -6,10 +6,16 @@ import com.datvathuexe.dao.DriverStatsDAO;
 import com.datvathuexe.dao.DriverVehiclePhotoDAO;
 import com.datvathuexe.dao.OwnerAnalyticsDAO;
 import com.datvathuexe.model.Car;
+import com.datvathuexe.model.DriverProfile;
 import com.datvathuexe.model.RentalOrder;
+import com.datvathuexe.model.RideBooking;
 import com.datvathuexe.model.User;
+import com.datvathuexe.util.DriverStore;
+import com.datvathuexe.util.ImageStore;
 import com.datvathuexe.util.NotificationStore;
 import com.datvathuexe.util.RentalStore;
+import com.datvathuexe.util.RideStore;
+import com.datvathuexe.util.WalletStore;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -17,6 +23,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 @WebServlet(name = "RolePortalServlet", urlPatterns = {"/driver/waiting-rides", "/owner/dashboard", "/logout"})
@@ -51,9 +58,35 @@ public class RolePortalServlet extends HttpServlet {
             }
 
             DriverDutyDAO.MarketState marketState = driverDutyDAO.getMarketState(currentUser.getId());
+            DriverProfile driverProfile = DriverStore.findById(currentUser.getId());
+
+            List<RideBooking> allDriverRides = RideStore.findByDriverId(currentUser.getId());
+            List<RideBooking> waitingRides = new ArrayList<>();
+            List<RideBooking> activeRides = new ArrayList<>();
+            List<RideBooking> historyRides = new ArrayList<>();
+
+            for (RideBooking r : allDriverRides) {
+                if ("PENDING_DRIVER".equals(r.getStatus())) {
+                    waitingRides.add(r);
+                } else if ("IN_PROGRESS".equals(r.getStatus()) || "ACCEPTED".equals(r.getStatus())) {
+                    activeRides.add(r);
+                } else {
+                    historyRides.add(r);
+                }
+            }
+
+            // Đưa chuyến đang chạy / đã nhận lên đầu danh sách "Của tôi"
+            List<RideBooking> myRides = new ArrayList<>();
+            myRides.addAll(activeRides);
+            myRides.addAll(historyRides);
+
             request.setAttribute("driverOnline", marketState.isOnline());
             request.setAttribute("driverUpdatedAt", marketState.getUpdatedAtText());
+            request.setAttribute("driverProfile", driverProfile);
             request.setAttribute("driverStats", driverStatsDAO.getStatsByDriverId(currentUser.getId()));
+            request.setAttribute("walletBalance", WalletStore.getAvailableBalance(currentUser.getId()));
+            request.setAttribute("waitingRides", waitingRides);
+            request.setAttribute("myRides", myRides);
 
             // Tối đa 3 ảnh xe của tài xế
             String[] photoSlots = driverVehiclePhotoDAO.getPhotoSlots(currentUser.getId());
@@ -119,6 +152,10 @@ public class RolePortalServlet extends HttpServlet {
             }
 
             String driverAction = request.getParameter("action");
+            String rideCode = request.getParameter("rideCode");
+            if (rideCode == null || rideCode.trim().isEmpty()) {
+                rideCode = request.getParameter("bookingCode");
+            }
 
             // Bật / Tắt hiển thị xe trên sàn vĩnh viễn 24/7
             if ("toggleMarket".equals(driverAction)) {
@@ -135,6 +172,43 @@ public class RolePortalServlet extends HttpServlet {
                 String p3 = request.getParameter("photo3");
                 driverVehiclePhotoDAO.savePhotoSlots(currentUser.getId(), p1, p2, p3);
                 response.sendRedirect(ctx + "/driver/waiting-rides?tab=vehicle&photoSaved=1");
+                return;
+            }
+
+            // Tài xế nhận đơn chờ (PENDING_DRIVER -> ACCEPTED)
+            if ("acceptRide".equals(driverAction)) {
+                boolean ok = RideStore.driverAcceptRide(rideCode, currentUser.getId());
+                response.sendRedirect(ctx + "/driver/waiting-rides?tab=myRides&" + (ok ? "accepted=1" : "actionError=1"));
+                return;
+            }
+
+            // Tài xế từ chối đơn chờ (PENDING_DRIVER -> REJECTED; hoàn 100% ví nếu khách đã trả online)
+            if ("rejectRide".equals(driverAction)) {
+                boolean ok = RideStore.driverRejectRide(rideCode, currentUser.getId());
+                response.sendRedirect(ctx + "/driver/waiting-rides?tab=myRides&" + (ok ? "rejected=1" : "actionError=1"));
+                return;
+            }
+
+            // Tài xế xác nhận đã đón khách / khởi hành (ACCEPTED -> IN_PROGRESS)
+            if ("startTrip".equals(driverAction)) {
+                boolean ok = RideStore.driverStartTrip(rideCode, currentUser.getId());
+                response.sendRedirect(ctx + "/driver/waiting-rides?tab=myRides&" + (ok ? "started=1" : "actionError=1"));
+                return;
+            }
+
+            // Tài xế hoàn thành chuyến (IN_PROGRESS -> COMPLETED)
+            if ("completeRide".equals(driverAction)) {
+                boolean ok = RideStore.driverCompleteTrip(rideCode, currentUser.getId());
+                response.sendRedirect(ctx + "/driver/waiting-rides?tab=myRides&" + (ok ? "completed=1" : "actionError=1"));
+                return;
+            }
+
+            // Tài xế hủy chuyến sau khi đã nhận (ACCEPTED -> CANCELLED; chỉ tài xế có quyền hủy)
+            if ("cancelRide".equals(driverAction)) {
+                String reasonCode = request.getParameter("reasonCode");
+                String customNote = request.getParameter("customNote");
+                boolean ok = RideStore.driverCancelRide(rideCode, currentUser.getId(), reasonCode, customNote);
+                response.sendRedirect(ctx + "/driver/waiting-rides?tab=myRides&" + (ok ? "cancelled=1" : "actionError=1"));
                 return;
             }
 
@@ -164,6 +238,22 @@ public class RolePortalServlet extends HttpServlet {
             return;
         }
 
+        if ("updateCarImage".equals(action)) {
+            try {
+                int carId = Integer.parseInt(request.getParameter("carId"));
+                String imageUrl = request.getParameter("imageUrl");
+                if (imageUrl == null || imageUrl.trim().isEmpty()) {
+                    response.sendRedirect(ctx + "/owner/dashboard?tab=cars&carError=invalid");
+                    return;
+                }
+                boolean ok = carDAO.updateCarImage(carId, currentUser.getId(), imageUrl.trim());
+                response.sendRedirect(ctx + "/owner/dashboard?tab=cars&" + (ok ? "carUpdated=1" : "carError=db"));
+            } catch (Exception e) {
+                response.sendRedirect(ctx + "/owner/dashboard?tab=cars&carError=invalid");
+            }
+            return;
+        }
+
         if ("addCar".equals(action)) {
             String name = request.getParameter("name");
             String licensePlate = request.getParameter("licensePlate");
@@ -175,10 +265,10 @@ public class RolePortalServlet extends HttpServlet {
             String imageUrl = request.getParameter("imageUrl");
 
             int seats = 5;
+            int batteryPercent = 95;
             long pricePerDay = 0L;
-            try {
-                seats = Integer.parseInt(request.getParameter("seats"));
-            } catch (Exception ignored) {}
+            try { seats = Integer.parseInt(request.getParameter("seats")); } catch (Exception ignored) {}
+            try { batteryPercent = Integer.parseInt(request.getParameter("batteryOrFuelPercent")); } catch (Exception ignored) {}
             try {
                 String rawPrice = request.getParameter("pricePerDay");
                 if (rawPrice != null) {
@@ -213,7 +303,7 @@ public class RolePortalServlet extends HttpServlet {
             newCar.setPricePerDay(pricePerDay);
             newCar.setAvgRating(5.0);
             newCar.setTripCount(0);
-            newCar.setBatteryOrFuelPercent(95);
+            newCar.setBatteryOrFuelPercent(Math.min(100, Math.max(10, batteryPercent)));
             newCar.setDescription(description != null ? description.trim() : "");
             String resolvedImg = (imageUrl != null && !imageUrl.trim().isEmpty())
                     ? imageUrl.trim()
@@ -223,8 +313,80 @@ public class RolePortalServlet extends HttpServlet {
             newCar.setStatus("AVAILABLE");
             newCar.setActive(1);
 
-            boolean inserted = carDAO.insertOwnerCar(newCar);
-            response.sendRedirect(ctx + "/owner/dashboard?tab=cars&" + (inserted ? "carAdded=1" : "carError=db"));
+            int newCarId = carDAO.insertOwnerCarReturnId(newCar);
+            if (newCarId > 0) {
+                for (int slot = 1; slot <= 3; slot++) {
+                    try {
+                        String rawImgId = request.getParameter("photo" + slot + "Id");
+                        if (rawImgId != null && !rawImgId.trim().isEmpty()) {
+                            long imgId = Long.parseLong(rawImgId.trim());
+                            if (imgId > 0) {
+                                ImageStore.bindTarget(imgId, currentUser.getId(), "OWNER_CAR_" + slot, newCarId);
+                            }
+                        }
+                    } catch (Exception ignored) {}
+                }
+            }
+            response.sendRedirect(ctx + "/owner/dashboard?tab=cars&" + (newCarId > 0 ? "carAdded=1" : "carError=db"));
+            return;
+        }
+
+        if ("updateCar".equals(action)) {
+            try {
+                int carId = Integer.parseInt(request.getParameter("carId"));
+                String name = request.getParameter("name");
+                String fuelType = request.getParameter("fuelType");
+                String transmission = request.getParameter("transmission");
+                String provinceName = request.getParameter("provinceName");
+                String districtName = request.getParameter("districtName");
+                String description = request.getParameter("description");
+                String imageUrl = request.getParameter("imageUrl");
+
+                int seats = 5;
+                int batteryPercent = 95;
+                long pricePerDay = 0L;
+                try { seats = Integer.parseInt(request.getParameter("seats")); } catch (Exception ignored) {}
+                try { batteryPercent = Integer.parseInt(request.getParameter("batteryOrFuelPercent")); } catch (Exception ignored) {}
+                try {
+                    String rawPrice = request.getParameter("pricePerDay");
+                    if (rawPrice != null) {
+                        pricePerDay = Long.parseLong(rawPrice.replaceAll("[^0-9]", ""));
+                    }
+                } catch (Exception ignored) {}
+
+                if (carId <= 0 || name == null || name.trim().isEmpty() || pricePerDay <= 0) {
+                    response.sendRedirect(ctx + "/owner/dashboard?tab=cars&carError=invalid");
+                    return;
+                }
+
+                Car editCar = new Car();
+                editCar.setId(carId);
+                editCar.setName(name.trim());
+                editCar.setFuelType((fuelType != null && !fuelType.trim().isEmpty()) ? fuelType.trim() : "ELECTRIC");
+                editCar.setTransmission((transmission != null && !transmission.trim().isEmpty()) ? transmission.trim() : "Số tự động");
+                editCar.setSeats(seats);
+                editCar.setProvinceName((provinceName != null && !provinceName.trim().isEmpty()) ? provinceName.trim() : "TP. Huế");
+                editCar.setDistrictName(districtName != null ? districtName.trim() : "");
+                editCar.setPricePerDay(pricePerDay);
+                editCar.setBatteryOrFuelPercent(Math.min(100, Math.max(10, batteryPercent)));
+                editCar.setDescription(description != null ? description.trim() : "");
+                if (imageUrl != null && !imageUrl.trim().isEmpty()) {
+                    editCar.setImageUrl(imageUrl.trim());
+                }
+
+                boolean updated = carDAO.updateOwnerCar(editCar, currentUser.getId());
+                if (updated) {
+                    if ("1".equals(request.getParameter("clearPhoto2"))) {
+                        ImageStore.deleteByTarget(currentUser.getId(), "OWNER_CAR_2", carId);
+                    }
+                    if ("1".equals(request.getParameter("clearPhoto3"))) {
+                        ImageStore.deleteByTarget(currentUser.getId(), "OWNER_CAR_3", carId);
+                    }
+                }
+                response.sendRedirect(ctx + "/owner/dashboard?tab=cars&" + (updated ? "carUpdated=1" : "carError=db"));
+            } catch (Exception e) {
+                response.sendRedirect(ctx + "/owner/dashboard?tab=cars&carError=invalid");
+            }
             return;
         }
 

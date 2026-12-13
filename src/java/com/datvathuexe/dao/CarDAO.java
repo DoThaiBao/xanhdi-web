@@ -7,6 +7,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -147,10 +148,139 @@ public class CarDAO {
         }
     }
 
+    /**
+     * Cập nhật ảnh chính của xe (đồng bộ image_url và thumbnail).
+     */
+    public boolean updateCarImage(int carId, int ownerId, String imageUrl) {
+        if (imageUrl == null || imageUrl.trim().isEmpty()) {
+            return false;
+        }
+        String cleanUrl = imageUrl.trim();
+        try (Connection conn = DBConnection.getConnection()) {
+            Set<String> cols = getTableColumns(conn, "cars");
+            List<String> setClauses = new ArrayList<>();
+            List<Object> params = new ArrayList<>();
+
+            if (cols.contains("image_url")) {
+                setClauses.add("image_url = ?");
+                params.add(cleanUrl);
+            }
+            if (cols.contains("thumbnail")) {
+                setClauses.add("thumbnail = ?");
+                params.add(cleanUrl);
+            }
+            if (setClauses.isEmpty()) {
+                return false;
+            }
+
+            String sql = "UPDATE cars SET " + String.join(", ", setClauses) + " WHERE id = ? AND owner_id = ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                int idx = 1;
+                for (Object p : params) {
+                    ps.setObject(idx++, p);
+                }
+                ps.setInt(idx++, carId);
+                ps.setInt(idx, ownerId);
+                return ps.executeUpdate() > 0;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    /**
+     * Cập nhật thông tin xe + ảnh chính (KHÔNG đổi biển số xe).
+     * Chỉ cho phép đúng chủ xe (ownerId) thao tác.
+     */
+    public boolean updateOwnerCar(Car car, int ownerId) {
+        if (car == null || car.getId() <= 0 || ownerId <= 0) {
+            return false;
+        }
+        try (Connection conn = DBConnection.getConnection()) {
+            Set<String> cols = getTableColumns(conn, "cars");
+            List<String> setClauses = new ArrayList<>();
+            List<Object> params = new ArrayList<>();
+
+            if (cols.contains("name") && car.getName() != null && !car.getName().trim().isEmpty()) {
+                setClauses.add("name = ?");
+                params.add(car.getName().trim());
+            }
+            if (cols.contains("fuel_type") && car.getFuelType() != null && !car.getFuelType().trim().isEmpty()) {
+                setClauses.add("fuel_type = ?");
+                params.add(car.getFuelType().trim());
+            }
+            if (cols.contains("transmission") && car.getTransmission() != null && !car.getTransmission().trim().isEmpty()) {
+                setClauses.add("transmission = ?");
+                params.add(car.getTransmission().trim());
+            }
+            if (cols.contains("seats") && car.getSeats() > 0) {
+                setClauses.add("seats = ?");
+                params.add(car.getSeats());
+            }
+            if (cols.contains("province_name") && car.getProvinceName() != null && !car.getProvinceName().trim().isEmpty()) {
+                setClauses.add("province_name = ?");
+                params.add(car.getProvinceName().trim());
+            }
+            if (cols.contains("district_name") && car.getDistrictName() != null) {
+                setClauses.add("district_name = ?");
+                params.add(car.getDistrictName().trim());
+            }
+            if (cols.contains("price_per_day") && car.getPricePerDay() > 0) {
+                setClauses.add("price_per_day = ?");
+                params.add(car.getPricePerDay());
+            }
+            if (cols.contains("battery_or_fuel_percent") && car.getBatteryOrFuelPercent() > 0) {
+                setClauses.add("battery_or_fuel_percent = ?");
+                params.add(Math.min(100, Math.max(10, car.getBatteryOrFuelPercent())));
+            }
+            if (cols.contains("description") && car.getDescription() != null) {
+                setClauses.add("description = ?");
+                params.add(car.getDescription().trim());
+            }
+            if (car.getImageUrl() != null && !car.getImageUrl().trim().isEmpty()) {
+                String cleanImg = car.getImageUrl().trim();
+                if (cols.contains("image_url")) {
+                    setClauses.add("image_url = ?");
+                    params.add(cleanImg);
+                }
+                if (cols.contains("thumbnail")) {
+                    setClauses.add("thumbnail = ?");
+                    params.add(cleanImg);
+                }
+            }
+
+            if (setClauses.isEmpty()) {
+                return false;
+            }
+
+            String sql = "UPDATE cars SET " + String.join(", ", setClauses) + " WHERE id = ? AND owner_id = ?";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                int idx = 1;
+                for (Object p : params) {
+                    ps.setObject(idx++, p);
+                }
+                ps.setInt(idx++, car.getId());
+                ps.setInt(idx, ownerId);
+                return ps.executeUpdate() > 0;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
     public boolean insertOwnerCar(Car car) {
+        return insertOwnerCarReturnId(car) > 0;
+    }
+
+    /**
+     * Thêm xe mới và trả về carId vừa tạo (> 0) để gắn bộ ảnh vào đúng xe đó.
+     */
+    public int insertOwnerCarReturnId(Car car) {
         String plate = car.getLicensePlate() != null ? car.getLicensePlate().trim().toUpperCase() : "";
         if (plate.isEmpty() || isLicensePlateExists(plate)) {
-            return false;
+            return -1;
         }
 
         try (Connection conn = DBConnection.getConnection()) {
@@ -176,7 +306,7 @@ public class CarDAO {
             addIfExists(cols, insertCols, params, "avg_rating", car.getAvgRating() > 0 ? car.getAvgRating() : 5.0);
             addIfExists(cols, insertCols, params, "trip_count", car.getTripCount());
             addIfExists(cols, insertCols, params, "battery_or_fuel_percent",
-                    car.getBatteryOrFuelPercent() > 0 ? car.getBatteryOrFuelPercent() : 90);
+                    car.getBatteryOrFuelPercent() > 0 ? car.getBatteryOrFuelPercent() : 95);
             addIfExists(cols, insertCols, params, "description", safeStr(car.getDescription()));
 
             String img = safeStr(car.getImageUrl());
@@ -187,7 +317,7 @@ public class CarDAO {
             addIfExists(cols, insertCols, params, "active", 1);
 
             if (insertCols.isEmpty()) {
-                return false;
+                return -1;
             }
 
             StringBuilder sql = new StringBuilder("INSERT INTO cars (");
@@ -202,16 +332,23 @@ public class CarDAO {
             }
             sql.append(")").append(placeholders).append(")");
 
-            try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            try (PreparedStatement ps = conn.prepareStatement(sql.toString(), Statement.RETURN_GENERATED_KEYS)) {
                 for (int i = 0; i < params.size(); i++) {
                     ps.setObject(i + 1, params.get(i));
                 }
-                return ps.executeUpdate() > 0;
+                if (ps.executeUpdate() > 0) {
+                    try (ResultSet keys = ps.getGeneratedKeys()) {
+                        if (keys.next()) {
+                            return keys.getInt(1);
+                        }
+                    }
+                    return 1;
+                }
             }
         } catch (SQLException e) {
             e.printStackTrace();
-            return false;
         }
+        return -1;
     }
 
     private void addIfExists(Set<String> tableCols, List<String> insertCols, List<Object> params, String col, Object val) {

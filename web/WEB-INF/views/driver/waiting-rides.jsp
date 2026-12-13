@@ -120,6 +120,11 @@
         align-items: center;
         justify-content: center;
         position: relative;
+        cursor: pointer;
+        transition: border-color 0.15s ease;
+    }
+    .drv-photo-slot:hover {
+        border-color: var(--eco-primary, #00B86B);
     }
     .drv-photo-slot img {
         width: 100%;
@@ -250,12 +255,32 @@
         </c:if>
         <c:if test="${param.accepted == '1'}">
             <div class="alert alert-success border-0 rounded-3 py-2 px-3 small mb-3">
-                <i class="ri-checkbox-circle-fill me-1"></i>Đã nhận đơn thuê xe thành công!
+                <i class="ri-checkbox-circle-fill me-1"></i>Đã nhận chuyến thành công! Thông tin liên hệ của bạn đã mở cho khách và quyền hủy phía khách đã được khóa.
+            </div>
+        </c:if>
+        <c:if test="${param.rejected == '1'}">
+            <div class="alert alert-warning border-0 rounded-3 py-2 px-3 small mb-3">
+                <i class="ri-close-circle-line me-1"></i>Đã từ chối đơn chờ. Nếu khách đã thanh toán online, hệ thống đã hoàn 100% về Ví XanhDi của khách.
+            </div>
+        </c:if>
+        <c:if test="${param.started == '1'}">
+            <div class="alert alert-info border-0 rounded-3 py-2 px-3 small mb-3">
+                <i class="ri-steering-2-fill me-1"></i>Đã xác nhận đón khách &amp; khởi hành chuyến đi!
             </div>
         </c:if>
         <c:if test="${param.completed == '1'}">
             <div class="alert alert-success border-0 rounded-3 py-2 px-3 small mb-3">
                 <i class="ri-checkbox-circle-fill me-1"></i>Đã hoàn thành chuyến và cập nhật doanh thu!
+            </div>
+        </c:if>
+        <c:if test="${param.cancelled == '1'}">
+            <div class="alert alert-danger border-0 rounded-3 py-2 px-3 small mb-3">
+                <i class="ri-close-circle-fill me-1"></i>Đã hủy chuyến thành công. Nếu đơn đã thanh toán online, tiền đã hoàn 100% về Ví XanhDi của khách; đơn tiền mặt không phát sinh hoàn ví.
+            </div>
+        </c:if>
+        <c:if test="${param.actionError == '1'}">
+            <div class="alert alert-danger border-0 rounded-3 py-2 px-3 small mb-3">
+                <i class="ri-error-warning-fill me-1"></i>Không thể thực hiện thao tác vì trạng thái chuyến đã thay đổi. Vui lòng kiểm tra lại.
             </div>
         </c:if>
 
@@ -277,8 +302,14 @@
 
         <!-- TAB 1: ĐƠN CHỜ XÁC NHẬN -->
         <section id="paneWaiting">
+            <c:if test="${!driverOnline and not empty waitingRides}">
+                <div class="alert alert-warning border-0 rounded-3 py-2 px-3 small mb-3">
+                    <i class="ri-eye-off-line me-1"></i>Xe đang tạm ẩn khỏi sàn, nhưng bạn vẫn còn đơn chờ xử lý bên dưới.
+                </div>
+            </c:if>
+
             <c:choose>
-                <c:when test="${!driverOnline}">
+                <c:when test="${!driverOnline and empty waitingRides}">
                     <div class="drv-card p-4 text-center">
                         <i class="ri-eye-off-line text-secondary fs-1 d-block mb-2"></i>
                         <div class="fw-bold text-dark mb-1">Xe đang tạm ẩn khỏi sàn</div>
@@ -306,26 +337,38 @@
                 </c:when>
                 <c:otherwise>
                     <div class="d-flex justify-content-between align-items-center mb-2 px-1">
-                        <span class="small fw-semibold text-secondary">Đơn thuê xe có tài đang chờ</span>
+                        <span class="small fw-semibold text-secondary">Đơn thuê xe có tài đang chờ xác nhận</span>
                         <a href="${ctx}/driver/waiting-rides" class="small text-success text-decoration-none fw-semibold">
                             <i class="ri-refresh-line me-1"></i>Làm mới
                         </a>
                     </div>
                     <div class="d-flex flex-column gap-3">
                         <c:forEach var="r" items="${waitingRides}">
+                            <c:set var="wPaidOnline" value="${r.paidOnline and r.paymentMethod != 'CASH'}" />
                             <div class="drv-card p-3">
-                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="drv-fare">
-                                            <fmt:formatNumber value="${r.estimatedFare}" type="number" groupingUsed="true" />đ
+                                            <fmt:formatNumber value="${r.driverNetAmount}" type="number" groupingUsed="true" />đ
                                         </div>
-                                        <div class="text-secondary" style="font-size: 0.76rem;">
-                                            #<c:out value="${r.bookingCode}" /> • <c:out value="${r.distanceKm}" /> km
+                                        <div class="text-secondary" style="font-size: 0.75rem;">
+                                            Thực nhận (tổng cước <fmt:formatNumber value="${r.totalFare}" type="number" groupingUsed="true" />đ)
+                                        </div>
+                                        <div class="text-secondary" style="font-size: 0.75rem;">
+                                            #<c:out value="${r.rideCode}" /> • <c:out value="${r.tripTypeLabel}" /> • ${r.distanceKm} km
                                         </div>
                                     </div>
-                                    <span class="spec-chip">
-                                        <c:out value="${not empty r.vehicleTier ? r.vehicleTier : 'Xe có tài'}" />
-                                    </span>
+                                    <div class="text-end">
+                                        <span class="badge ${wPaidOnline ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'} rounded-pill px-2 py-1">
+                                            <c:choose>
+                                                <c:when test="${r.paymentMethod == 'BANK'}">ZaloPay QR</c:when>
+                                                <c:otherwise><c:out value="${r.paymentMethodLabel}" /></c:otherwise>
+                                            </c:choose>
+                                        </span>
+                                        <div class="text-secondary mt-1" style="font-size: 0.72rem;">
+                                            <i class="ri-time-line me-1"></i><c:out value="${r.pickupTimeFormatted}" />
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div class="drv-route mb-3">
@@ -341,18 +384,41 @@
                                     </div>
                                 </div>
 
+                                <c:if test="${not empty r.note}">
+                                    <div class="small text-secondary bg-light rounded-3 px-3 py-2 mb-2">
+                                        <i class="ri-sticky-note-line me-1"></i>Ghi chú khách: <strong class="text-dark"><c:out value="${r.note}" /></strong>
+                                    </div>
+                                </c:if>
+
                                 <div class="d-flex justify-content-between align-items-center py-2 px-3 rounded-3 mb-3 small" style="background: var(--eco-bg);">
                                     <span class="fw-semibold text-dark"><i class="ri-user-3-line text-secondary me-1"></i><c:out value="${r.customerName}" /></span>
                                     <span class="text-secondary"><c:out value="${r.customerPhone}" /></span>
                                 </div>
 
-                                <form action="${ctx}/driver/waiting-rides" method="post" class="m-0">
-                                    <input type="hidden" name="action" value="acceptRide">
-                                    <input type="hidden" name="bookingCode" value="${r.bookingCode}">
-                                    <button type="submit" class="btn btn-eco w-100 drv-cta">
-                                        <i class="ri-check-double-line me-1"></i>Nhận đơn ngay
-                                    </button>
-                                </form>
+                                <div class="row g-2">
+                                    <div class="col-4">
+                                        <button type="button" class="btn btn-outline-danger w-100 drv-cta js-drv-confirm"
+                                                data-action="rejectRide"
+                                                data-code="<c:out value='${r.rideCode}' />"
+                                                data-title="Từ chối đơn #<c:out value='${r.rideCode}' />?"
+                                                data-btn-class="btn-danger"
+                                                data-btn-text="Xác nhận từ chối"
+                                                data-desc="Từ chối đơn sẽ trừ 3% điểm chuyên cần. ${wPaidOnline ? 'Khách đã thanh toán online sẽ được hoàn 100% về Ví XanhDi.' : 'Đơn tiền mặt sẽ không phát sinh hoàn ví.'}">
+                                            Từ chối
+                                        </button>
+                                    </div>
+                                    <div class="col-8">
+                                        <button type="button" class="btn btn-eco w-100 drv-cta js-drv-confirm"
+                                                data-action="acceptRide"
+                                                data-code="<c:out value='${r.rideCode}' />"
+                                                data-title="Xác nhận nhận chuyến #<c:out value='${r.rideCode}' />?"
+                                                data-btn-class="btn-eco"
+                                                data-btn-text="Xác nhận nhận chuyến"
+                                                data-desc="Đón lúc ${r.pickupTimeFormatted} (${r.distanceKm} km). Sau khi bạn nhận, thông tin SĐT của bạn sẽ mở cho khách và chỉ bạn mới có quyền hủy chuyến.">
+                                            <i class="ri-check-double-line me-1"></i>Nhận đơn ngay
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </c:forEach>
                     </div>
@@ -373,12 +439,19 @@
                 <c:otherwise>
                     <div class="d-flex flex-column gap-3">
                         <c:forEach var="m" items="${myRides}">
+                            <c:set var="mPaidOnline" value="${m.paidOnline and m.paymentMethod != 'CASH'}" />
                             <div class="drv-card p-3">
                                 <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <span class="fw-bold text-dark">#<c:out value="${m.bookingCode}" /></span>
-                                    <span class="spec-chip"><c:out value="${m.status}" /></span>
+                                    <div>
+                                        <span class="fw-bold text-dark">#<c:out value="${m.rideCode}" /></span>
+                                        <span class="text-secondary small ms-1">• <c:out value="${m.pickupTimeFormatted}" /></span>
+                                    </div>
+                                    <span class="badge rounded-pill ${m.status == 'CANCELLED' || m.status == 'REJECTED' ? 'bg-danger-subtle text-danger' : (m.status == 'IN_PROGRESS' ? 'bg-primary-subtle text-primary' : 'bg-success-subtle text-success')} px-2 py-1">
+                                        <c:out value="${m.statusLabel}" />
+                                    </span>
                                 </div>
-                                <div class="drv-route mb-3">
+
+                                <div class="drv-route mb-2">
                                     <div class="drv-point mb-2">
                                         <span class="drv-pin-start"></span>
                                         <div class="small fw-semibold text-dark"><c:out value="${m.pickupAddress}" /></div>
@@ -388,20 +461,74 @@
                                         <div class="small fw-semibold text-dark"><c:out value="${m.dropoffAddress}" /></div>
                                     </div>
                                 </div>
-                                <div class="d-flex justify-content-between align-items-center pt-2 border-top">
-                                    <div class="fw-bold text-success">
-                                        <fmt:formatNumber value="${m.estimatedFare}" type="number" groupingUsed="true" />đ
+
+                                <div class="d-flex justify-content-between align-items-center small text-secondary mb-2">
+                                    <span>
+                                        <i class="ri-user-3-line me-1"></i><strong class="text-dark"><c:out value="${m.customerName}" /></strong>
+                                        • <c:out value="${m.customerPhone}" />
+                                    </span>
+                                    <span class="badge ${mPaidOnline ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}">
+                                        <c:choose>
+                                            <c:when test="${m.paymentMethod == 'BANK'}">ZaloPay QR</c:when>
+                                            <c:otherwise><c:out value="${m.paymentMethodLabel}" /></c:otherwise>
+                                        </c:choose>
+                                    </span>
+                                </div>
+
+                                <c:if test="${(m.status == 'CANCELLED' || m.status == 'REJECTED') and not empty m.cancelReason}">
+                                    <div class="small text-danger bg-danger-subtle rounded-3 px-3 py-2 mb-2">
+                                        <strong>Lý do hủy:</strong> <c:out value="${m.cancelReason}" />
                                     </div>
-                                    <div class="d-flex gap-2">
-                                        <a href="tel:${m.customerPhone}" class="btn btn-eco-outline btn-sm py-1 px-3">
-                                            <i class="ri-phone-line me-1"></i>Gọi
-                                        </a>
-                                        <c:if test="${m.status != 'COMPLETED' and m.status != 'CANCELLED'}">
-                                            <form action="${ctx}/driver/waiting-rides" method="post" class="m-0">
-                                                <input type="hidden" name="action" value="completeRide">
-                                                <input type="hidden" name="bookingCode" value="${m.bookingCode}">
-                                                <button type="submit" class="btn btn-eco btn-sm py-1 px-3">Hoàn thành</button>
-                                            </form>
+                                </c:if>
+
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+                                    <div>
+                                        <div class="fw-bold text-success">
+                                            Thực nhận: <fmt:formatNumber value="${m.driverNetAmount}" type="number" groupingUsed="true" />đ
+                                        </div>
+                                        <div class="text-secondary" style="font-size: 0.72rem;">
+                                            Tổng cước: <fmt:formatNumber value="${m.totalFare}" type="number" groupingUsed="true" />đ
+                                            <c:if test="${not mPaidOnline}"> • Thu tiền mặt từ khách</c:if>
+                                        </div>
+                                    </div>
+
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <c:if test="${m.status == 'ACCEPTED' or m.status == 'IN_PROGRESS'}">
+                                            <a href="tel:${m.customerPhone}" class="btn btn-eco-outline btn-sm py-1 px-3">
+                                                <i class="ri-phone-line me-1"></i>Gọi
+                                            </a>
+                                        </c:if>
+
+                                        <c:if test="${m.status == 'ACCEPTED'}">
+                                            <button type="button" class="btn btn-outline-danger btn-sm py-1 px-3 js-drv-open-cancel"
+                                                    data-code="<c:out value='${m.rideCode}' />"
+                                                    data-online="${mPaidOnline ? '1' : '0'}"
+                                                    data-total-fare="${m.totalFare}"
+                                                    data-customer="<c:out value='${m.customerName}' />">
+                                                <i class="ri-close-circle-line me-1"></i>Hủy chuyến
+                                            </button>
+
+                                            <button type="button" class="btn btn-eco btn-sm py-1 px-3 js-drv-confirm"
+                                                    data-action="startTrip"
+                                                    data-code="<c:out value='${m.rideCode}' />"
+                                                    data-title="Bắt đầu chuyến #<c:out value='${m.rideCode}' />?"
+                                                    data-btn-class="btn-eco"
+                                                    data-btn-text="Xác nhận đã đón khách"
+                                                    data-desc="Xác nhận bạn đã đón khách ${m.customerName} và bắt đầu hành trình.">
+                                                <i class="ri-play-circle-line me-1"></i>Bắt đầu đón
+                                            </button>
+                                        </c:if>
+
+                                        <c:if test="${m.status == 'IN_PROGRESS'}">
+                                            <button type="button" class="btn btn-eco btn-sm py-1 px-3 js-drv-confirm"
+                                                    data-action="completeRide"
+                                                    data-code="<c:out value='${m.rideCode}' />"
+                                                    data-title="Hoàn thành chuyến #<c:out value='${m.rideCode}' />?"
+                                                    data-btn-class="btn-eco"
+                                                    data-btn-text="Xác nhận hoàn thành"
+                                                    data-desc="${mPaidOnline ? 'Khách đã thanh toán online. Doanh thu thực nhận sẽ được tạm giữ an toàn 24h và cộng về Ví của bạn.' : 'Đây là chuyến TIỀN MẶT. Hãy chắc chắn bạn đã thu đủ tiền mặt từ khách trước khi xác nhận hoàn thành (hệ thống sẽ khấu trừ 10% phí sàn).'}">
+                                                <i class="ri-check-double-line me-1"></i>Hoàn thành
+                                            </button>
                                         </c:if>
                                     </div>
                                 </div>
@@ -412,9 +539,8 @@
             </c:choose>
         </section>
 
-        <!-- TAB 3: XE CỦA TÔI (KHÓA THÔNG TIN CỐ ĐỊNH, CHỈ THÊM/SỬA TỐI ĐA 3 ẢNH) -->
+        <!-- TAB 3: XE CỦA TÔI (KHÓA THÔNG TIN CỐ ĐỊNH, UPLOAD TRỰC TIẾP TỐI ĐA 3 ẢNH) -->
         <section id="paneVehicle" class="d-none">
-            <!-- THÔNG TIN XE ĐÃ KHÓA CỐ ĐỊNH -->
             <div class="drv-card p-3 mb-3">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <span class="fw-bold text-dark small">
@@ -453,7 +579,7 @@
                 </div>
             </div>
 
-            <!-- QUẢN LÝ TỐI ĐA 3 ẢNH XE -->
+            <!-- QUẢN LÝ TỐI ĐA 3 ẢNH XE (UPLOAD TRỰC TIẾP TỪ MÁY) -->
             <div class="drv-card p-3">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <span class="fw-bold text-dark small">
@@ -462,73 +588,87 @@
                     <span class="badge bg-success-subtle text-success rounded-pill" style="font-size: 0.7rem;">Tối đa 3 ảnh</span>
                 </div>
                 <div class="text-secondary mb-3" style="font-size: 0.75rem;">
-                    Khách hàng sẽ lướt xem tối đa 3 ảnh này khi chọn xe của bạn.
+                    Nhấn <strong>Upload ảnh</strong> để chọn ảnh từ máy, sau đó bấm <strong>Lưu bộ ảnh xe</strong> để lưu vào hệ thống.
                 </div>
 
-                <form action="${ctx}/driver/waiting-rides" method="post" class="d-flex flex-column gap-3">
+                <form id="driverVehiclePhotosForm" action="${ctx}/driver/waiting-rides" method="post" class="d-flex flex-column gap-3" data-no-loader>
                     <input type="hidden" name="action" value="saveVehiclePhotos">
 
                     <!-- ẢNH 1 -->
                     <div>
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <label class="small fw-semibold text-dark">Ảnh 1 (Ảnh chính - Ngoại thất)</label>
-                            <button type="button" class="btn btn-link btn-sm text-danger p-0 text-decoration-none drv-clear-photo" data-target="1">Xóa ảnh</button>
+                            <button type="button" class="btn btn-link btn-sm text-danger p-0 text-decoration-none drv-clear-photo" data-target="1" data-no-loader>Xóa ảnh</button>
                         </div>
-                        <div class="drv-photo-slot mb-2" id="photoPreviewBox1">
+                        <div class="drv-photo-slot mb-2 drv-pick-photo" id="photoPreviewBox1" data-slot="1" title="Nhấn để chọn ảnh 1">
                             <c:choose>
                                 <c:when test="${not empty vehiclePhoto1}">
                                     <img src="<c:out value='${vehiclePhoto1}'/>" alt="Ảnh xe 1">
                                 </c:when>
                                 <c:otherwise>
-                                    <span class="small text-secondary"><i class="ri-image-add-line me-1"></i>Chưa có ảnh 1</span>
+                                    <span class="small text-secondary"><i class="ri-image-add-line me-1"></i>Nhấn để chọn ảnh 1</span>
                                 </c:otherwise>
                             </c:choose>
                         </div>
-                        <input type="url" name="photo1" id="photoInput1" class="form-control form-control-sm drv-photo-input" data-slot="1"
-                               value="<c:out value='${vehiclePhoto1}'/>" placeholder="Dán đường dẫn ảnh 1 (https://...)">
+                        <input type="file" class="d-none drv-file-input" id="photoFile1" data-slot="1" accept="image/jpeg,image/png,image/webp">
+                        <input type="hidden" name="photo1" id="photoInput1" value="<c:out value='${vehiclePhoto1}'/>">
+                        <button type="button" class="btn btn-outline-success btn-sm w-100 fw-semibold drv-pick-photo" data-slot="1" data-no-loader>
+                            <i class="ri-upload-cloud-2-line me-1"></i>Upload ảnh 1
+                        </button>
+                        <div class="small mt-1 text-secondary" id="photoStatus1"></div>
                     </div>
 
                     <!-- ẢNH 2 -->
                     <div>
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <label class="small fw-semibold text-dark">Ảnh 2 (Nội thất / Khoang khách)</label>
-                            <button type="button" class="btn btn-link btn-sm text-danger p-0 text-decoration-none drv-clear-photo" data-target="2">Xóa ảnh</button>
+                            <button type="button" class="btn btn-link btn-sm text-danger p-0 text-decoration-none drv-clear-photo" data-target="2" data-no-loader>Xóa ảnh</button>
                         </div>
-                        <div class="drv-photo-slot mb-2" id="photoPreviewBox2">
+                        <div class="drv-photo-slot mb-2 drv-pick-photo" id="photoPreviewBox2" data-slot="2" title="Nhấn để chọn ảnh 2">
                             <c:choose>
                                 <c:when test="${not empty vehiclePhoto2}">
                                     <img src="<c:out value='${vehiclePhoto2}'/>" alt="Ảnh xe 2">
                                 </c:when>
                                 <c:otherwise>
-                                    <span class="small text-secondary"><i class="ri-image-add-line me-1"></i>Chưa có ảnh 2</span>
+                                    <span class="small text-secondary"><i class="ri-image-add-line me-1"></i>Nhấn để chọn ảnh 2</span>
                                 </c:otherwise>
                             </c:choose>
                         </div>
-                        <input type="url" name="photo2" id="photoInput2" class="form-control form-control-sm drv-photo-input" data-slot="2"
-                               value="<c:out value='${vehiclePhoto2}'/>" placeholder="Dán đường dẫn ảnh 2 (https://...)">
+                        <input type="file" class="d-none drv-file-input" id="photoFile2" data-slot="2" accept="image/jpeg,image/png,image/webp">
+                        <input type="hidden" name="photo2" id="photoInput2" value="<c:out value='${vehiclePhoto2}'/>">
+                        <button type="button" class="btn btn-outline-success btn-sm w-100 fw-semibold drv-pick-photo" data-slot="2" data-no-loader>
+                            <i class="ri-upload-cloud-2-line me-1"></i>Upload ảnh 2
+                        </button>
+                        <div class="small mt-1 text-secondary" id="photoStatus2"></div>
                     </div>
 
                     <!-- ẢNH 3 -->
                     <div>
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <label class="small fw-semibold text-dark">Ảnh 3 (Cốp xe / Góc khác)</label>
-                            <button type="button" class="btn btn-link btn-sm text-danger p-0 text-decoration-none drv-clear-photo" data-target="3">Xóa ảnh</button>
+                            <button type="button" class="btn btn-link btn-sm text-danger p-0 text-decoration-none drv-clear-photo" data-target="3" data-no-loader>Xóa ảnh</button>
                         </div>
-                        <div class="drv-photo-slot mb-2" id="photoPreviewBox3">
+                        <div class="drv-photo-slot mb-2 drv-pick-photo" id="photoPreviewBox3" data-slot="3" title="Nhấn để chọn ảnh 3">
                             <c:choose>
                                 <c:when test="${not empty vehiclePhoto3}">
                                     <img src="<c:out value='${vehiclePhoto3}'/>" alt="Ảnh xe 3">
                                 </c:when>
                                 <c:otherwise>
-                                    <span class="small text-secondary"><i class="ri-image-add-line me-1"></i>Chưa có ảnh 3</span>
+                                    <span class="small text-secondary"><i class="ri-image-add-line me-1"></i>Nhấn để chọn ảnh 3</span>
                                 </c:otherwise>
                             </c:choose>
                         </div>
-                        <input type="url" name="photo3" id="photoInput3" class="form-control form-control-sm drv-photo-input" data-slot="3"
-                               value="<c:out value='${vehiclePhoto3}'/>" placeholder="Dán đường dẫn ảnh 3 (https://...)">
+                        <input type="file" class="d-none drv-file-input" id="photoFile3" data-slot="3" accept="image/jpeg,image/png,image/webp">
+                        <input type="hidden" name="photo3" id="photoInput3" value="<c:out value='${vehiclePhoto3}'/>">
+                        <button type="button" class="btn btn-outline-success btn-sm w-100 fw-semibold drv-pick-photo" data-slot="3" data-no-loader>
+                            <i class="ri-upload-cloud-2-line me-1"></i>Upload ảnh 3
+                        </button>
+                        <div class="small mt-1 text-secondary" id="photoStatus3"></div>
                     </div>
 
-                    <button type="submit" class="btn btn-eco drv-cta w-100">
+                    <div id="drvPhotoFormError" class="alert alert-danger py-2 px-3 small rounded-3 d-none mb-0"></div>
+
+                    <button type="submit" id="drvSavePhotosBtn" class="btn btn-eco drv-cta w-100">
                         <i class="ri-save-3-line me-1"></i>Lưu bộ ảnh xe
                     </button>
                 </form>
@@ -603,6 +743,71 @@
     </div>
 </main>
 
+<!-- MODAL XÁC NHẬN DÙNG CHUNG (NHẬN ĐƠN / TỪ CHỐI / BẮT ĐẦU / HOÀN THÀNH) -->
+<div class="modal fade" id="drvActionConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content border-0 rounded-4 shadow-lg">
+            <form action="${ctx}/driver/waiting-rides" method="post" id="drvActionConfirmForm">
+                <input type="hidden" name="action" id="drvConfirmActionInput">
+                <input type="hidden" name="rideCode" id="drvConfirmCodeInput">
+                <div class="modal-body text-center p-4">
+                    <h6 class="fw-bold text-dark mb-2" id="drvConfirmTitle">Xác nhận thao tác</h6>
+                    <p class="small text-secondary mb-3" id="drvConfirmDesc"></p>
+                    <div class="d-flex justify-content-center gap-2">
+                        <button type="button" class="btn btn-light border btn-sm px-3" data-bs-dismiss="modal">Hủy</button>
+                        <button type="submit" id="drvConfirmSubmitBtn" class="btn btn-eco btn-sm px-3 fw-semibold">Xác nhận</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL TÀI XẾ HỦY CHUYẾN ĐÃ NHẬN (CHỌN LÝ DO + XÁC NHẬN) -->
+<div class="modal fade" id="drvCancelRideModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 shadow-lg">
+            <form action="${ctx}/driver/waiting-rides" method="post" id="drvCancelRideForm">
+                <input type="hidden" name="action" value="cancelRide">
+                <input type="hidden" name="rideCode" id="drvCancelCodeInput">
+
+                <div class="modal-header border-bottom" style="border-color: var(--border-soft) !important;">
+                    <h6 class="modal-title fw-bold text-danger">
+                        <i class="ri-close-circle-line me-1"></i>Hủy chuyến <span id="drvCancelCodeLabel"></span>
+                    </h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body small d-grid gap-3">
+                    <div id="drvCancelRefundInfo" class="alert rounded-3 mb-0"></div>
+
+                    <div>
+                        <label class="form-label fw-semibold">Chọn lý do hủy chuyến <span class="text-danger">*</span></label>
+                        <select name="reasonCode" id="drvCancelReasonSelect" class="form-select form-select-sm" required>
+                            <option value="NO_SHOW">Không thấy khách ra điểm đón quá giờ hẹn</option>
+                            <option value="CUSTOMER_CANCELLED">Khách gọi báo không cần đi nữa</option>
+                            <option value="WRONG_PICKUP">Sai điểm đón / không liên lạc được với khách</option>
+                            <option value="VEHICLE_ISSUE">Xe gặp sự cố đột xuất (-5% chuyên cần)</option>
+                            <option value="PERSONAL">Lý do cá nhân từ tài xế (-5% chuyên cần)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="form-label fw-semibold">Ghi chú chi tiết (tùy chọn)</label>
+                        <textarea name="customNote" rows="2" class="form-control form-control-sm"
+                                  placeholder="VD: Đã gọi 3 cuộc nhưng khách không nghe máy..."></textarea>
+                    </div>
+                </div>
+
+                <div class="modal-footer border-top" style="border-color: var(--border-soft) !important;">
+                    <button type="button" class="btn btn-light border btn-sm" data-bs-dismiss="modal">Giữ chuyến</button>
+                    <button type="submit" id="drvCancelSubmitBtn" class="btn btn-danger btn-sm fw-semibold">Xác nhận hủy chuyến</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- THANH ĐIỀU HƯỚNG ĐÁY CHO MOBILE -->
 <nav class="drv-bottom-nav d-lg-none">
     <button type="button" class="drv-bottom-item active" data-drv-tab="paneWaiting">
@@ -625,56 +830,254 @@
 
 <script>
 (function () {
-    const triggers = document.querySelectorAll("[data-drv-tab]");
-    const paneIds = ["paneWaiting", "paneMyRides", "paneVehicle", "paneStats"];
+    const ctxPath = '${ctx}';
+    const triggers = document.querySelectorAll('[data-drv-tab]');
+    const paneIds = ['paneWaiting', 'paneMyRides', 'paneVehicle', 'paneStats'];
 
-    function openTab(targetId) {
+    function activateTab(targetId) {
         paneIds.forEach(function (id) {
             const el = document.getElementById(id);
-            if (el) el.classList.toggle("d-none", id !== targetId);
+            if (el) el.classList.toggle('d-none', id !== targetId);
         });
         triggers.forEach(function (btn) {
-            btn.classList.toggle("active", btn.getAttribute("data-drv-tab") === targetId);
+            btn.classList.toggle('active', btn.dataset.drvTab === targetId);
         });
-        window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
     triggers.forEach(function (btn) {
-        btn.addEventListener("click", function () {
-            openTab(btn.getAttribute("data-drv-tab"));
+        btn.addEventListener('click', function () {
+            activateTab(btn.dataset.drvTab);
         });
     });
 
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("tab") === "vehicle") {
-        openTab("paneVehicle");
+    // Tự động mở lại đúng tab theo query param
+    const urlParams = new URLSearchParams(window.location.search);
+    const tabParam = urlParams.get('tab');
+    if (tabParam === 'vehicle' || urlParams.get('photoSaved') === '1') {
+        activateTab('paneVehicle');
+    } else if (tabParam === 'myRides'
+            || urlParams.get('accepted') === '1'
+            || urlParams.get('rejected') === '1'
+            || urlParams.get('started') === '1'
+            || urlParams.get('completed') === '1'
+            || urlParams.get('cancelled') === '1') {
+        activateTab('paneMyRides');
+    } else if (tabParam === 'stats') {
+        activateTab('paneStats');
     }
 
-    function updatePreview(slot, url) {
-        const box = document.getElementById("photoPreviewBox" + slot);
-        if (!box) return;
-        const clean = (url || "").trim();
-        if (clean) {
-            box.innerHTML = '<img src="' + clean.replace(/"/g, "&quot;") + '" alt="Ảnh xe ' + slot + '">';
-        } else {
-            box.innerHTML = '<span class="small text-secondary"><i class="ri-image-add-line me-1"></i>Chưa có ảnh ' + slot + '</span>';
-        }
-    }
+    // ===== MODAL XÁC NHẬN DÙNG CHUNG CHO CÁC THAO TÁC CHUYẾN =====
+    const confirmModalEl = document.getElementById('drvActionConfirmModal');
+    const confirmModal = bootstrap.Modal.getOrCreateInstance(confirmModalEl);
+    const confirmActionInput = document.getElementById('drvConfirmActionInput');
+    const confirmCodeInput = document.getElementById('drvConfirmCodeInput');
+    const confirmTitle = document.getElementById('drvConfirmTitle');
+    const confirmDesc = document.getElementById('drvConfirmDesc');
+    const confirmSubmitBtn = document.getElementById('drvConfirmSubmitBtn');
 
-    document.querySelectorAll(".drv-photo-input").forEach(function (inp) {
-        inp.addEventListener("input", function () {
-            updatePreview(inp.dataset.slot, inp.value);
+    document.querySelectorAll('.js-drv-confirm').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            confirmActionInput.value = btn.dataset.action || '';
+            confirmCodeInput.value = btn.dataset.code || '';
+            confirmTitle.textContent = btn.dataset.title || 'Xác nhận thao tác';
+            confirmDesc.textContent = btn.dataset.desc || '';
+            confirmSubmitBtn.className = 'btn btn-sm px-3 fw-semibold ' + (btn.dataset.btnClass || 'btn-eco');
+            confirmSubmitBtn.textContent = btn.dataset.btnText || 'Xác nhận';
+            confirmSubmitBtn.disabled = false;
+            confirmModal.show();
         });
     });
 
-    document.querySelectorAll(".drv-clear-photo").forEach(function (btn) {
-        btn.addEventListener("click", function () {
+    document.getElementById('drvActionConfirmForm').addEventListener('submit', function () {
+        confirmSubmitBtn.disabled = true;
+        confirmSubmitBtn.textContent = 'Đang xử lý...';
+    });
+
+    // ===== MODAL TÀI XẾ HỦY CHUYẾN ĐÃ NHẬN =====
+    const drvCancelModalEl = document.getElementById('drvCancelRideModal');
+    const drvCancelModal = bootstrap.Modal.getOrCreateInstance(drvCancelModalEl);
+    const drvCancelCodeInput = document.getElementById('drvCancelCodeInput');
+    const drvCancelCodeLabel = document.getElementById('drvCancelCodeLabel');
+    const drvCancelRefundInfo = document.getElementById('drvCancelRefundInfo');
+    const drvCancelSubmitBtn = document.getElementById('drvCancelSubmitBtn');
+
+    document.querySelectorAll('.js-drv-open-cancel').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const code = btn.dataset.code || '';
+            const online = btn.dataset.online === '1';
+            const totalFare = Number(btn.dataset.totalFare || 0);
+            const customer = btn.dataset.customer || 'khách hàng';
+
+            drvCancelCodeInput.value = code;
+            drvCancelCodeLabel.textContent = '#' + code;
+
+            if (online && totalFare > 0) {
+                drvCancelRefundInfo.className = 'alert alert-warning rounded-3 mb-0';
+                drvCancelRefundInfo.innerHTML = 'Khách <strong>' + customer + '</strong> đã thanh toán trước <strong>'
+                    + totalFare.toLocaleString('vi-VN') + 'đ</strong>. Khi bạn hủy, hệ thống sẽ <strong>hoàn 100% về Ví XanhDi</strong> của khách.';
+            } else {
+                drvCancelRefundInfo.className = 'alert alert-secondary rounded-3 mb-0';
+                drvCancelRefundInfo.innerHTML = 'Chuyến của khách <strong>' + customer + '</strong> thanh toán <strong>Tiền mặt</strong> — khi hủy sẽ không phát sinh hoàn ví.';
+            }
+
+            drvCancelSubmitBtn.disabled = false;
+            drvCancelSubmitBtn.textContent = 'Xác nhận hủy chuyến';
+            drvCancelModal.show();
+        });
+    });
+
+    document.getElementById('drvCancelRideForm').addEventListener('submit', function () {
+        drvCancelSubmitBtn.disabled = true;
+        drvCancelSubmitBtn.textContent = 'Đang hủy...';
+    });
+
+    // ===== UPLOAD & NÉN ẢNH XE TÀI XẾ =====
+    const pendingFiles = { '1': null, '2': null, '3': null };
+
+    function compressImage(file, maxWidth, quality) {
+        return new Promise(function (resolve, reject) {
+            const reader = new FileReader();
+            reader.onload = function (ev) {
+                const img = new Image();
+                img.onload = function () {
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxWidth) {
+                        h = Math.round(h * (maxWidth / w));
+                        w = maxWidth;
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    canvas.toBlob(function (blob) {
+                        if (!blob) return reject(new Error('Không thể nén ảnh.'));
+                        const baseName = (file.name || 'vehicle').replace(/\.\w+$/, '');
+                        resolve(new File([blob], baseName + '.jpg', { type: 'image/jpeg' }));
+                    }, 'image/jpeg', quality);
+                };
+                img.onerror = function () { reject(new Error('Tệp ảnh không hợp lệ.')); };
+                img.src = ev.target.result;
+            };
+            reader.onerror = function () { reject(new Error('Không thể đọc tệp ảnh.')); };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    document.querySelectorAll('.drv-pick-photo').forEach(function (el) {
+        el.addEventListener('click', function () {
+            const slot = el.dataset.slot;
+            const fileInput = document.getElementById('photoFile' + slot);
+            if (fileInput) fileInput.click();
+        });
+    });
+
+    document.querySelectorAll('.drv-file-input').forEach(function (input) {
+        input.addEventListener('change', function () {
+            const slot = input.dataset.slot;
+            const file = input.files && input.files[0];
+            if (!file) return;
+
+            const statusEl = document.getElementById('photoStatus' + slot);
+            if (!file.type.startsWith('image/')) {
+                if (statusEl) {
+                    statusEl.className = 'small mt-1 text-danger';
+                    statusEl.textContent = 'Vui lòng chọn đúng tệp ảnh (JPG, PNG, WEBP).';
+                }
+                input.value = '';
+                return;
+            }
+
+            pendingFiles[slot] = file;
+            const box = document.getElementById('photoPreviewBox' + slot);
+            if (box) {
+                box.innerHTML = '<img src="' + URL.createObjectURL(file) + '" alt="Ảnh xe ' + slot + '">';
+            }
+            if (statusEl) {
+                statusEl.className = 'small mt-1 text-primary fw-semibold';
+                statusEl.innerHTML = '<i class="ri-checkbox-blank-circle-fill me-1" style="font-size:0.5rem;"></i>Đã chọn ảnh mới. Bấm "Lưu bộ ảnh xe" để hoàn tất.';
+            }
+        });
+    });
+
+    document.querySelectorAll('.drv-clear-photo').forEach(function (btn) {
+        btn.addEventListener('click', function () {
             const slot = btn.dataset.target;
-            const inp = document.getElementById("photoInput" + slot);
-            if (inp) inp.value = "";
-            updatePreview(slot, "");
+            pendingFiles[slot] = null;
+            const fileInput = document.getElementById('photoFile' + slot);
+            const urlInput = document.getElementById('photoInput' + slot);
+            const box = document.getElementById('photoPreviewBox' + slot);
+            const statusEl = document.getElementById('photoStatus' + slot);
+
+            if (fileInput) fileInput.value = '';
+            if (urlInput) urlInput.value = '';
+            if (box) box.innerHTML = '<span class="small text-secondary"><i class="ri-image-add-line me-1"></i>Nhấn để chọn ảnh ' + slot + '</span>';
+            if (statusEl) {
+                statusEl.className = 'small mt-1 text-secondary';
+                statusEl.textContent = 'Đã gỡ ảnh. Bấm "Lưu bộ ảnh xe" để cập nhật.';
+            }
         });
     });
+
+    const photoForm = document.getElementById('driverVehiclePhotosForm');
+    const saveBtn = document.getElementById('drvSavePhotosBtn');
+    const errBox = document.getElementById('drvPhotoFormError');
+
+    if (photoForm) {
+        photoForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            if (errBox) {
+                errBox.classList.add('d-none');
+                errBox.textContent = '';
+            }
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tải ảnh lên &amp; lưu...';
+            }
+            if (window.showXanhDiLoader) {
+                window.showXanhDiLoader('Đang nén và lưu bộ ảnh xe...');
+            }
+
+            try {
+                for (const slot of ['1', '2', '3']) {
+                    const file = pendingFiles[slot];
+                    if (!file) continue;
+
+                    const compressed = await compressImage(file, 1200, 0.82);
+                    const fd = new FormData();
+                    fd.append('file', compressed);
+                    fd.append('targetType', 'DRIVER_VEHICLE');
+                    fd.append('targetId', slot);
+                    fd.append('replaceOld', 'true');
+
+                    const res = await fetch(ctxPath + '/api/media/upload', {
+                        method: 'POST',
+                        body: fd
+                    });
+                    const data = await res.json();
+                    if (!data.ok || !data.imageUrl) {
+                        throw new Error(data.message || ('Không thể tải lên ảnh ' + slot));
+                    }
+
+                    const urlInput = document.getElementById('photoInput' + slot);
+                    if (urlInput) urlInput.value = data.imageUrl;
+                    pendingFiles[slot] = null;
+                }
+
+                HTMLFormElement.prototype.submit.call(photoForm);
+            } catch (err) {
+                if (window.hideXanhDiLoader) window.hideXanhDiLoader();
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.innerHTML = '<i class="ri-save-3-line me-1"></i>Lưu bộ ảnh xe';
+                }
+                if (errBox) {
+                    errBox.textContent = err.message || 'Lỗi khi lưu ảnh xe. Vui lòng thử lại.';
+                    errBox.classList.remove('d-none');
+                }
+            }
+        });
+    }
 })();
 </script>
 

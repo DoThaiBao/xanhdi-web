@@ -59,6 +59,13 @@ public class RideStore {
         }
     }
 
+    /** Kiểm tra kép: chỉ coi là đã thanh toán online khi paidOnline=true VÀ KHÔNG phải CASH */
+    private static boolean isActuallyPaidOnline(RideBooking r) {
+        if (r == null) return false;
+        String pm = r.getPaymentMethod();
+        return r.isPaidOnline() && pm != null && !"CASH".equalsIgnoreCase(pm.trim());
+    }
+
     public static FeasibilityResult estimateTiming(DriverProfile driver, String tripType,
                                                    int distanceKm, LocalDateTime start) {
         int km = Math.max(2, distanceKm);
@@ -162,6 +169,12 @@ public class RideStore {
                                                             String dropoffAddress, int distanceKm,
                                                             LocalDateTime pickupTime, String paymentMethod,
                                                             String voucherCode, long voucherDiscount, String note) {
+        String normalizedPm = (paymentMethod == null) ? "CASH" : paymentMethod.trim().toUpperCase();
+        if (!"WALLET".equals(normalizedPm) && !"BANK".equals(normalizedPm)) {
+            normalizedPm = "CASH";
+        }
+        boolean paidOnline = "WALLET".equals(normalizedPm) || "BANK".equals(normalizedPm);
+
         FareBreakdown fb = calculateFare(tripType, driver.getVehicleClass(), distanceKm);
         FeasibilityResult timing = estimateTiming(driver, tripType, distanceKm, pickupTime);
         long finalFare = Math.max(0L, fb.subtotalBeforeVoucher - voucherDiscount);
@@ -191,8 +204,8 @@ public class RideStore {
         r.setBufferEndTime(timing.bufferEnd);
         r.setNote(note);
 
-        r.setPaymentMethod(paymentMethod);
-        r.setPaidOnline(!"CASH".equals(paymentMethod));
+        r.setPaymentMethod(normalizedPm);
+        r.setPaidOnline(paidOnline);
         r.setVoucherCode(voucherDiscount > 0 ? voucherCode : null);
         r.setVoucherDiscount(voucherDiscount);
 
@@ -203,9 +216,11 @@ public class RideStore {
         r.setDriverNetAmount(fb.driverNetAmount);
         r.setStatus("PENDING_DRIVER");
 
-        insertRideToDb(r);
+        if (!insertRideToDb(r)) {
+            return null;
+        }
 
-        if (r.isPaidOnline()) {
+        if (isActuallyPaidOnline(r)) {
             WalletStore.addTripEscrow(driver.getId(), r.getDriverNetAmount(), r.getRideCode(),
                     "Tạm giữ thu nhập chuyến #" + r.getRideCode() + " (chờ tài xế xác nhận)");
         }
@@ -257,13 +272,19 @@ public class RideStore {
         WalletStore.cancelOrderEscrow(driverId, r.getRideCode());
 
         String refundMsg = "";
-        if (r.isPaidOnline() && r.getTotalFare() > 0) {
+        if (isActuallyPaidOnline(r) && r.getTotalFare() > 0) {
             WalletStore.refundToWallet(r.getCustomerId(), r.getTotalFare(), r.getRideCode(),
                     "Hoàn 100% tiền chuyến #" + r.getRideCode() + " do tài xế từ chối");
             r.setRefundStatus("REFUNDED");
             r.setRefundDestination("WALLET");
             r.setRefundAmount(r.getTotalFare());
+            r.setRefundEta(null);
             refundMsg = " Tiền đã hoàn 100% về Ví XanhDi để bạn chọn tài xế khác.";
+        } else {
+            r.setRefundStatus("NONE");
+            r.setRefundDestination("WALLET");
+            r.setRefundAmount(0L);
+            r.setRefundEta(null);
         }
 
         updateRideInDb(r);
@@ -299,7 +320,7 @@ public class RideStore {
         DriverStore.recordCompletedTrip(driverId);
 
         if (!r.isSettledToDriver()) {
-            if (r.isPaidOnline()) {
+            if (isActuallyPaidOnline(r)) {
                 WalletStore.schedule24hRelease(driverId, r.getRideCode(), r.getDriverNetAmount(),
                         "Tạm giữ an toàn 24h thu nhập chuyến #" + r.getRideCode() + " (đã trừ 10% phí sàn)");
             } else {
@@ -319,29 +340,48 @@ public class RideStore {
         return true;
     }
 
+    /**
+     * Khách hàng CHỈ được hủy khi tài xế chưa nhận (PENDING_DRIVER).
+     * - Đã thanh toán online (WALLET / ZaloPay BANK đã chốt): hoàn 100% về Ví XanhDi.
+     * - Tiền mặt (CASH): chỉ đổi trạng thái CANCELLED, tuyệt đối KHÔNG hoàn ví.
+     */
     public static synchronized boolean customerCancelBeforeAccept(String rideCode, int customerId,
                                                                   String refundDest, String reason) {
         RideBooking r = findByCode(rideCode);
-        if (r == null || r.getCustomerId() != customerId || !"PENDING_DRIVER".equals(r.getStatus())) return false;
+        if (r == null || r.getCustomerId() != customerId || !"PENDING_DRIVER".equals(r.getStatus())) {
+            return false;
+        }
 
         r.setStatus("CANCELLED");
         r.setCancelledBy("CUSTOMER");
         r.setCancelReason((reason == null || reason.trim().isEmpty()) ? "Khách thay đổi lịch trình" : reason.trim());
         WalletStore.cancelOrderEscrow(r.getDriverId(), r.getRideCode());
 
-        if (r.isPaidOnline() && r.getTotalFare() > 0) {
-            String dest = "BANK".equalsIgnoreCase(refundDest) ? "BANK" : "WALLET";
-            int delay = "BANK".equals(dest) ? 60 : 15;
-            r.setRefundDestination(dest);
+        if (isActuallyPaidOnline(r) && r.getTotalFare() > 0) {
+            WalletStore.refundToWallet(r.getCustomerId(), r.getTotalFare(), r.getRideCode(),
+                    "Hoàn 100% tiền hủy chuyến #" + r.getRideCode());
+            r.setRefundDestination("WALLET");
             r.setRefundAmount(r.getTotalFare());
-            r.setRefundStatus("PROCESSING");
-            r.setRefundEta(LocalDateTime.now().plusSeconds(delay));
+            r.setRefundStatus("REFUNDED");
+            r.setRefundEta(null);
 
             NotificationStore.push(
                     customerId,
-                    "Đang hoàn tiền chuyến #" + r.getRideCode(),
-                    "Đã hủy chuyến thành công. Đang hoàn " + String.format("%,d", r.getTotalFare())
-                            + "đ về " + r.getRefundDestinationLabel() + " (dự kiến " + delay + " giây).",
+                    "Đã hủy chuyến & hoàn tiền #" + r.getRideCode(),
+                    "Đã hủy chuyến thành công. Hoàn 100% (" + String.format("%,d", r.getTotalFare())
+                            + "đ) trực tiếp về Ví XanhDi của bạn.",
+                    "/wallet"
+            );
+        } else {
+            r.setRefundDestination("WALLET");
+            r.setRefundAmount(0L);
+            r.setRefundStatus("NONE");
+            r.setRefundEta(null);
+
+            NotificationStore.push(
+                    customerId,
+                    "Đã hủy chuyến tiền mặt #" + r.getRideCode(),
+                    "Chuyến #" + r.getRideCode() + " đã hủy thành công. Vì thanh toán tiền mặt khi đi xe nên không phát sinh hoàn tiền vào ví.",
                     "/customer/rides"
             );
         }
@@ -356,6 +396,11 @@ public class RideStore {
         return true;
     }
 
+    /**
+     * Sau khi tài xế đã nhận (ACCEPTED), CHỈ tài xế mới có quyền hủy chuyến.
+     * - Nếu khách đã thanh toán online -> hoàn 100% về Ví XanhDi.
+     * - Nếu tiền mặt (CASH) -> không hoàn ví.
+     */
     public static synchronized boolean driverCancelRide(String rideCode, int driverId,
                                                         String reasonCode, String customNote) {
         RideBooking r = findByCode(rideCode);
@@ -380,13 +425,19 @@ public class RideStore {
         WalletStore.cancelOrderEscrow(driverId, r.getRideCode());
 
         String refundText = "";
-        if (r.isPaidOnline() && r.getTotalFare() > 0) {
+        if (isActuallyPaidOnline(r) && r.getTotalFare() > 0) {
             WalletStore.refundToWallet(r.getCustomerId(), r.getTotalFare(), r.getRideCode(),
                     "Hoàn 100% tiền chuyến #" + r.getRideCode() + " do tài xế hủy (" + baseReason + ")");
             r.setRefundStatus("REFUNDED");
             r.setRefundDestination("WALLET");
             r.setRefundAmount(r.getTotalFare());
+            r.setRefundEta(null);
             refundText = " Số tiền " + String.format("%,d", r.getTotalFare()) + "đ đã hoàn 100% về Ví XanhDi.";
+        } else {
+            r.setRefundStatus("NONE");
+            r.setRefundDestination("WALLET");
+            r.setRefundAmount(0L);
+            r.setRefundEta(null);
         }
 
         updateRideInDb(r);
@@ -431,25 +482,30 @@ public class RideStore {
             for (String code : dueCodes) {
                 RideBooking r = findByCode(code);
                 if (r != null && "PROCESSING".equals(r.getRefundStatus())) {
-                    r.setRefundStatus("REFUNDED");
-                    if ("WALLET".equals(r.getRefundDestination()) && r.getRefundAmount() > 0) {
+                    if (isActuallyPaidOnline(r) && r.getRefundAmount() > 0) {
+                        r.setRefundStatus("REFUNDED");
+                        r.setRefundDestination("WALLET");
                         WalletStore.refundToWallet(r.getCustomerId(), r.getRefundAmount(), r.getRideCode(),
                                 "Hoàn 100% tiền hủy chuyến #" + r.getRideCode());
+                        NotificationStore.push(
+                                r.getCustomerId(),
+                                "Hoàn tiền thành công chuyến #" + r.getRideCode(),
+                                "Đã hoàn +" + String.format("%,d", r.getRefundAmount()) + "đ về Ví XanhDi.",
+                                "/wallet"
+                        );
+                    } else {
+                        r.setRefundStatus("NONE");
+                        r.setRefundAmount(0L);
                     }
+                    r.setRefundEta(null);
                     updateRideInDb(r);
-                    NotificationStore.push(
-                            r.getCustomerId(),
-                            "Hoàn tiền thành công chuyến #" + r.getRideCode(),
-                            "Đã hoàn +" + String.format("%,d", r.getRefundAmount()) + "đ về " + r.getRefundDestinationLabel() + ".",
-                            "/wallet"
-                    );
                 }
             }
         } catch (Exception ignored) {
         }
     }
 
-    private static void insertRideToDb(RideBooking r) {
+    private static boolean insertRideToDb(RideBooking r) {
         String sql = "INSERT INTO ride_bookings (ride_code, customer_id, customer_name, customer_phone, driver_id, driver_short_name, driver_name, driver_phone, driver_vehicle_name, driver_license_plate, driver_masked_plate, trip_type, vehicle_class, province_name, pickup_address, dropoff_address, distance_km, pickup_time, estimated_end_time, buffer_end_time, note, payment_method, paid_online, voucher_code, voucher_discount, base_fare, ev_discount, total_fare, platform_fee, driver_net_amount, status, settled_to_driver) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -485,8 +541,10 @@ public class RideStore {
             ps.setLong(30, r.getDriverNetAmount());
             ps.setString(31, r.getStatus());
             ps.setInt(32, r.isSettledToDriver() ? 1 : 0);
-            ps.executeUpdate();
-        } catch (Exception ignored) {
+            return ps.executeUpdate() > 0;
+        } catch (Exception e) {
+            System.err.println("[RideStore.insertRideToDb] " + e.getMessage());
+            return false;
         }
     }
 
@@ -507,7 +565,8 @@ public class RideStore {
             ps.setString(11, r.getRatingComment());
             ps.setString(12, r.getRideCode());
             ps.executeUpdate();
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            System.err.println("[RideStore.updateRideInDb] " + e.getMessage());
         }
     }
 

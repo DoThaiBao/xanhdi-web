@@ -88,6 +88,12 @@ public class RideServlet extends HttpServlet {
             String action = request.getParameter("action");
             String rideCode = request.getParameter("rideCode");
             if ("cancelBeforeAccept".equals(action)) {
+                RideBooking target = RideStore.findByCode(rideCode);
+                if (target != null && target.getCustomerId() == user.getId()
+                        && !"PENDING_DRIVER".equals(target.getStatus())) {
+                    response.sendRedirect(ctx + "/customer/rides?cancelled=locked");
+                    return;
+                }
                 String refundDest = request.getParameter("refundDestination");
                 String reason = request.getParameter("cancelReason");
                 boolean ok = RideStore.customerCancelBeforeAccept(rideCode, user.getId(), refundDest, reason);
@@ -107,9 +113,6 @@ public class RideServlet extends HttpServlet {
         response.sendError(HttpServletResponse.SC_NOT_FOUND);
     }
 
-    /**
-     * API nội bộ tự động đo đường + kiểm duyệt lộ trình + tính cước chính xác từ máy chủ.
-     */
     private void handleRouteCheckApi(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setContentType("application/json;charset=UTF-8");
         PrintWriter out = response.getWriter();
@@ -204,11 +207,6 @@ public class RideServlet extends HttpServlet {
         for (DriverProfile d : allDrivers) {
             boolean isOnline = driverDutyDAO.getMarketState(d.getId()).isOnline();
             d.setOnline(isOnline);
-            
-            // ĐÃ COMMENT ĐỂ TEST (Nếu bạn muốn ẩn tài xế offline, hãy bỏ comment 3 dòng dưới)
-            // if (!isOnline) {
-            //     continue;
-            // }
 
             if (!province.isEmpty() && !matchesProvince(province, d.getProvinceName())) {
                 continue;
@@ -272,12 +270,6 @@ public class RideServlet extends HttpServlet {
         driver.setOnline(isOnline);
         driver.setGalleryPhotos(driverVehiclePhotoDAO.getGalleryForCustomer(driver.getId(), driver.getThumbnail()));
 
-        // Tạm comment để test (nếu cần chặn tài xế offline)
-        // if (!isOnline && (user == null || user.getId() != driver.getId())) {
-        //     response.sendRedirect(ctx + "/ride/book");
-        //     return;
-        // }
-
         String tripType = trimSafe(request.getParameter("tripType"));
         if (!"ROUND_TRIP".equals(tripType) && !"AIRPORT".equals(tripType)) {
             tripType = "ONE_WAY";
@@ -313,11 +305,6 @@ public class RideServlet extends HttpServlet {
 
         boolean isOnline = driverDutyDAO.getMarketState(driver.getId()).isOnline();
         driver.setOnline(isOnline);
-        // Tạm comment để test
-        // if (!isOnline) {
-        //     response.sendRedirect(ctx + "/ride/book");
-        //     return;
-        // }
 
         String tripType = trimSafe(request.getParameter("tripType"));
         if (!"ROUND_TRIP".equals(tripType) && !"AIRPORT".equals(tripType)) {
@@ -361,8 +348,14 @@ public class RideServlet extends HttpServlet {
             return;
         }
 
-        String paymentMethod = request.getParameter("paymentMethod");
-        if (!"WALLET".equals(paymentMethod) && !"BANK".equals(paymentMethod)) {
+        String paymentMethod = trimSafe(request.getParameter("paymentMethod")).toUpperCase();
+        if ("BANK".equals(paymentMethod)) {
+            // Chặn bypass thanh toán QR: mọi giao dịch BANK/ZaloPay bắt buộc phải đi qua /api/zalopay/create -> /api/zalopay/finalize
+            request.setAttribute("rideError", "Thanh toán ZaloPay QR bắt buộc phải quét mã và xác nhận qua cổng ZaloPay Sandbox. Vui lòng thử lại từ nút Đặt xe.");
+            handleDriverDetail(request, response, user, ctx);
+            return;
+        }
+        if (!"WALLET".equals(paymentMethod)) {
             paymentMethod = "CASH";
         }
 
@@ -372,7 +365,7 @@ public class RideServlet extends HttpServlet {
         long voucherDiscount = 0L;
         if (!voucherCode.isEmpty()) {
             if ("CASH".equals(paymentMethod)) {
-                request.setAttribute("rideError", "Voucher chỉ áp dụng khi thanh toán qua Ví XanhDi hoặc Ngân hàng / VietQR.");
+                request.setAttribute("rideError", "Voucher chỉ áp dụng khi thanh toán qua Ví XanhDi hoặc ZaloPay QR.");
                 handleDriverDetail(request, response, user, ctx);
                 return;
             }
@@ -395,7 +388,7 @@ public class RideServlet extends HttpServlet {
             if (!walletPaid) {
                 request.setAttribute("rideError", "Số dư Ví XanhDi không đủ ("
                         + String.format("%,d", WalletStore.getAvailableBalance(user.getId()))
-                        + "đ). Vui lòng nạp thêm hoặc chọn Tiền mặt / VietQR.");
+                        + "đ). Vui lòng nạp thêm hoặc chọn Tiền mặt / ZaloPay QR.");
                 handleDriverDetail(request, response, user, ctx);
                 return;
             }
