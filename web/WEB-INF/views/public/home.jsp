@@ -1,6 +1,7 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+<%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 
 <c:set var="pageTitle" value="XanhDi - Nền tảng Đặt & Thuê Xe Xanh Toàn Quốc" scope="request" />
 <jsp:include page="/WEB-INF/views/common/header.jsp" />
@@ -166,12 +167,35 @@
 
         <div class="row g-4" id="featuredCarList">
             <c:forEach var="car" items="${featuredCars}">
+                <c:set var="rawImg" value="${not empty car.thumbnail ? car.thumbnail : car.imageUrl}" />
+                <c:choose>
+                    <c:when test="${empty rawImg}">
+                        <c:set var="carImgSrc" value="" />
+                    </c:when>
+                    <c:when test="${fn:startsWith(rawImg, 'http://') || fn:startsWith(rawImg, 'https://')}">
+                        <c:set var="carImgSrc" value="${rawImg}" />
+                    </c:when>
+                    <c:when test="${fn:startsWith(rawImg, '/')}">
+                        <c:set var="carImgSrc" value="${rawImg}" />
+                    </c:when>
+                    <c:otherwise>
+                        <c:set var="carImgSrc" value="${pageContext.request.contextPath}/${rawImg}" />
+                    </c:otherwise>
+                </c:choose>
+
                 <div class="col-sm-6 col-lg-3 car-item" data-fuel="${car.fuelType}">
                     <div class="vehicle-card h-100 d-flex flex-column">
                         <div class="vehicle-thumb">
-                            <img src="${pageContext.request.contextPath}/images/${car.thumbnail}"
-                                 onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1617788138017-80ad40651399?auto=format&fit=crop&w=700&q=80';"
-                                 alt="<c:out value='${car.name}'/>">
+                            <c:choose>
+                                <c:when test="${not empty carImgSrc}">
+                                    <img src="${carImgSrc}" alt="<c:out value='${car.name}'/>">
+                                </c:when>
+                                <c:otherwise>
+                                    <div class="d-flex align-items-center justify-content-center h-100 bg-light text-secondary small">
+                                        Chưa có ảnh trong CSDL
+                                    </div>
+                                </c:otherwise>
+                            </c:choose>
                             <c:if test="${car.fuelType == 'ELECTRIC'}">
                                 <span class="badge-ev"><i class="ri-flashlight-fill me-1"></i>Xe điện -15%</span>
                             </c:if>
@@ -211,7 +235,7 @@
                                             data-transmission="<c:out value='${car.transmission}'/>"
                                             data-fuel="${car.fuelType}"
                                             data-price="${car.pricePerDay}"
-                                            data-img="${pageContext.request.contextPath}/images/${car.thumbnail}">
+                                            data-img="<c:out value='${carImgSrc}'/>">
                                         <i class="ri-eye-line"></i>
                                     </button>
                                     <a href="${pageContext.request.contextPath}/car/detail?id=${car.id}" class="btn btn-eco btn-sm px-3">Chọn xe</a>
@@ -336,11 +360,11 @@
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 overflow-hidden shadow-lg">
             <div class="row g-0">
-                <div class="col-md-6 bg-light position-relative">
+                <div class="col-md-6 bg-light position-relative d-flex align-items-center justify-content-center">
                     <img id="pvImg"
-                         src="https://images.unsplash.com/photo-1617788138017-80ad40651399?auto=format&fit=crop&w=700&q=80"
-                         onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1617788138017-80ad40651399?auto=format&fit=crop&w=700&q=80';"
+                         src=""
                          class="w-100 h-100 object-fit-cover" style="min-height: 320px;" alt="Xem trước xe">
+                    <div id="pvNoImg" class="text-secondary small d-none">Chưa có ảnh trong CSDL</div>
                     <span id="pvFuelBadge" class="badge-ev position-absolute top-0 start-0 m-3">
                         <i class="ri-flashlight-fill me-1"></i>Xe điện -15%
                     </span>
@@ -506,7 +530,18 @@
             document.getElementById('pvRating').textContent = d.rating;
             document.getElementById('pvSeats').textContent = d.seats + ' chỗ';
             document.getElementById('pvTrans').textContent = d.transmission;
-            document.getElementById('pvImg').src = d.img;
+
+            const pvImg = document.getElementById('pvImg');
+            const pvNoImg = document.getElementById('pvNoImg');
+            if (d.img) {
+                pvImg.src = d.img;
+                pvImg.classList.remove('d-none');
+                pvNoImg.classList.add('d-none');
+            } else {
+                pvImg.removeAttribute('src');
+                pvImg.classList.add('d-none');
+                pvNoImg.classList.remove('d-none');
+            }
 
             const badge = document.getElementById('pvFuelBadge');
             badge.style.display = currentIsEV ? '' : 'none';
