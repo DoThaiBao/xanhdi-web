@@ -1330,7 +1330,7 @@
                 return { text: '<strong>Cọc &amp; hoàn tiền:</strong><br>• Hủy trước khi chủ xe/tài xế duyệt được hoàn 100%.' };
             }
             return {
-                text: 'Câu hỏi này cần hỗ trợ chi tiết hơn. Bạn muốn gặp <strong>nhân viên CSKH</strong> ngay không?',
+                text: 'Nội dung này mình chưa giải đáp sâu được. Bạn muốn gặp <strong>nhân viên CSKH</strong> ngay không?',
                 showHandoffBtn: true
             };
         }

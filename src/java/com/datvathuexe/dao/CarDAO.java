@@ -195,7 +195,7 @@ public class CarDAO {
      */
     public boolean updateOwnerCar(Car car, int ownerId) {
         if (car == null || car.getId() <= 0 || ownerId <= 0) {
-            return false;
+            return false; 
         }
         try (Connection conn = DBConnection.getConnection()) {
             Set<String> cols = getTableColumns(conn, "cars");
