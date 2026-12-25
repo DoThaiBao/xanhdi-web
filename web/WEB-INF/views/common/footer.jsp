@@ -1312,10 +1312,46 @@
             .catch(function () { appendSystemNote('Lỗi kết nối hệ thống hỗ trợ.'); });
         }
 
+        function isGreetingMessage(rawText) {
+            const cleaned = (rawText || '')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/g, 'd')
+                .replace(/[^a-z0-9\s]/g, ' ')
+                .replace(/([a-z])\1{2,}/g, '$1')
+                .replace(/\s+/g, ' ')
+                .trim();
+
+            if (!cleaned) return false;
+
+            const hasSpecificIntent = /(gia|thue|dat|xe|coc|ekyc|tai\s*xe|lich|hoa\s*don|huy|thu\s*tuc|gplx|cccd|uu\s*dai|giam)/.test(cleaned);
+            if (cleaned.split(' ').length > 4 && hasSpecificIntent) {
+                return false;
+            }
+
+            return /^(hi|hey|hello|helo|halo|yo|alo|hola|sup|xin\s*chao|chao(\s+(ad|bot|ban|xanhdi))?|ad\s*oi|bot\s*oi|good\s*(morning|afternoon|evening))(\s|$)/.test(cleaned);
+        }
+
+        function hasQuestionWordLa(rawText) {
+            const normalized = (rawText || '')
+                .toLowerCase()
+                .replace(/[.,!?;:()"'“”‘’]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            return /(^|\s)là(\s|$)/.test(normalized);
+        }
+
         function getAiReply(text) {
             const q = text.toLowerCase();
             if (q.includes('nhân viên') || q.includes('tổng đài') || q.includes('khiếu nại') || q.includes('sự cố') || q.includes('tai nạn')) {
                 return { handoffNow: true };
+            }
+            if (isGreetingMessage(text)) {
+                return {
+                    text: 'Xin chào! Mình là <strong>Trợ lý AI XanhDi</strong>. Bạn đang cần <strong>thuê xe tự lái</strong>, <strong>đặt xe có tài xế</strong>, xem <strong>ưu đãi xe điện -15%</strong> hay kiểm tra <strong>thủ tục &amp; tiền cọc</strong>?',
+                    showHandoffBtn: false
+                };
             }
             if (q.includes('thủ tục') || q.includes('cccd') || q.includes('gplx') || q.includes('giấy tờ')) {
                 return { text: '<strong>Thủ tục thuê xe:</strong><br>• CCCD &amp; GPLX hạng B1 trở lên.<br>• Cập nhật tại <em>Hồ sơ &amp; GPLX</em> để xác minh.' };
@@ -1328,6 +1364,12 @@
             }
             if (q.includes('cọc') || q.includes('hủy') || q.includes('hoàn')) {
                 return { text: '<strong>Cọc &amp; hoàn tiền:</strong><br>• Hủy trước khi chủ xe/tài xế duyệt được hoàn 100%.' };
+            }
+            if (hasQuestionWordLa(text)) {
+                return {
+                    text: 'Yêu cầu này cần kiểm tra thêm chi tiết. Bạn có muốn chuyển sang <strong>nhân viên CSKH</strong> để được hỗ trợ trực tiếp không?',
+                    showHandoffBtn: true
+                };
             }
             return {
                 text: 'Nội dung này mình chưa giải đáp sâu được. Bạn muốn gặp <strong>nhân viên CSKH</strong> ngay không?',

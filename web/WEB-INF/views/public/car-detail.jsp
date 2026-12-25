@@ -83,7 +83,7 @@
 
                     <div class="row g-2">
                         <div class="col-6 eco-input-group">
-                            <label class="small fw-semibold">Nhận xe *</label>
+                               <label class="small fw-semibold">Nhận xe *</label>
                             <input type="datetime-local" name="startDate" id="startDateInput" class="form-control" required>
                         </div>
                         <div class="col-6 eco-input-group">
